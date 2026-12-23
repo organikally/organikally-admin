@@ -32,3 +32,24 @@ export function clampLimit(n: number): number {
   if (!Number.isFinite(n)) return 100;
   return Math.min(500, Math.max(1, Math.trunc(n)));
 }
+
+/**
+ * A GST state code as the server wants it: exactly two digits ("07", not "7"). The server
+ * refuses a one-digit code, so the box must too. Returns null when it is not usable.
+ */
+export function checkStateCode(raw: string): string | null {
+  const v = raw.trim();
+  return /^\d{2}$/.test(v) ? v : null;
+}
+
+/**
+ * The financial-year filter is a 4-digit code: 2026-27 is "2627". People type it as
+ * "2026-27", "2026-2027" or "26-27"; the server keeps only the first four digits of
+ * whatever it gets, so "2026-27" would silently search for 2026. Turn the usual forms
+ * into the code, and leave anything else as typed.
+ */
+export function normaliseFy(raw: string): string {
+  const t = raw.trim();
+  const m = /^(?:20)?(\d{2})\s*[-/]\s*(?:20)?(\d{2})$/.exec(t);
+  return m ? `${m[1]}${m[2]}` : t;
+}

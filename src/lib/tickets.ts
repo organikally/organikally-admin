@@ -42,3 +42,30 @@ export function checkReply(body: string): ReplyCheck {
   }
   return { ok: true };
 }
+
+/** A reply that was sent and whose answer never came back: it may be in the thread already. */
+export interface UnsureReply {
+  body: string;
+  internal: boolean;
+  /** Ids of the messages the thread held when it was sent. */
+  idsBefore: string[];
+}
+
+/**
+ * Did an earlier, unanswered attempt actually land? True when the thread now holds a NEW staff
+ * message with the same text and the same kind (reply or internal note). A reply cannot be taken back
+ * and goes to the customer by email, so a second send of the same words must not go out on a guess.
+ */
+export function replyAlreadyLanded(
+  thread: { id: string; author: string; body: string; internal?: boolean }[],
+  attempt: UnsureReply,
+): boolean {
+  const before = new Set(attempt.idsBefore);
+  return thread.some(
+    (m) =>
+      !before.has(m.id) &&
+      m.author === 'staff' &&
+      !!m.internal === attempt.internal &&
+      m.body.trim() === attempt.body.trim(),
+  );
+}

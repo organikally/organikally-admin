@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Send } from 'lucide-react';
 import { storeApi } from '@/api/storeClient';
@@ -36,6 +36,14 @@ export function MessageDetailModal({
   });
   const runner = useActionRunner(() => void q.refetch());
 
+  // The confirmation belongs to the message it was opened for. Closing the message (or opening another)
+  // must not leave a "Resend now" waiting on the next one.
+  useEffect(() => {
+    setConfirm(false);
+    runner.clearError();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messageId]);
+
   function resend() {
     if (!messageId) return;
     void runner.run('resend', () => storeApi.messages.resend(messageId), {
@@ -50,6 +58,11 @@ export function MessageDetailModal({
   }
 
   const m = q.data;
+  const canResendNow = !!m?.can_resend;
+  useEffect(() => {
+    // The message is no longer failed (a resend landed, or it moved on): drop the question.
+    if (!canResendNow) setConfirm(false);
+  }, [canResendNow]);
   return (
     <>
       <Modal open={!!messageId} onClose={onClose} title="Customer message" size="lg">
@@ -126,7 +139,7 @@ export function MessageDetailModal({
       </Modal>
 
       <ConfirmDialog
-        open={confirm && !!m}
+        open={confirm && !!m && m.can_resend}
         title="Resend this message"
         confirmLabel="Resend now"
         onClose={() => {

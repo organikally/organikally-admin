@@ -15,7 +15,7 @@ import { dateShort, formatPaise } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { useActionRunner } from '@/lib/useActionRunner';
 import { useDebounced } from '@/lib/useDebounced';
-import { summariseIssuePending } from '@/lib/invoices';
+import { normaliseFy, summariseIssuePending } from '@/lib/invoices';
 import { useAuth } from '@/auth/AuthContext';
 import type { DocumentKind, IssuePendingResult, StoreDocument } from '@/api/types';
 
@@ -43,7 +43,7 @@ export function StoreInvoicesPage() {
     queryFn: () =>
       storeApi.invoices.list({
         kind: (kind || undefined) as DocumentKind | undefined,
-        fy: debouncedFy.trim() || undefined,
+        fy: normaliseFy(debouncedFy) || undefined,
         q: debouncedQ.trim() || undefined,
         page,
         page_size: PAGE_SIZE,

@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildOrderTimeline } from '../src/lib/orderTimeline.ts';
 import { checkGstRate, checkHsn, taxReady } from '../src/lib/tax.ts';
-import { clampLimit, fixLinkFor, needsStateCode, summariseIssuePending } from '../src/lib/invoices.ts';
+import { checkStateCode, clampLimit, fixLinkFor, needsStateCode, normaliseFy, summariseIssuePending } from '../src/lib/invoices.ts';
 import { respondByState, isOpenDispute } from '../src/lib/disputes.ts';
 import { membershipRefundState } from '../src/lib/membershipRefund.ts';
 import { deliveryWarnings, onlyLogged } from '../src/lib/messages.ts';
 import { statRows } from '../src/lib/reconciliation.ts';
-import { checkReply } from '../src/lib/tickets.ts';
+import { checkReply, replyAlreadyLanded } from '../src/lib/tickets.ts';
+import { assertSameAmount } from '../src/lib/confirmAmount.ts';
 import { dateRangeError } from '../src/lib/dates.ts';
 import { isSafeHttpUrl } from '../src/lib/openDocument.ts';
 import { customerLabel } from '../src/lib/customerLabel.ts';
@@ -144,4 +145,44 @@ test('the customer label names who a confirmation is about', () => {
   assert.equal(customerLabel({ customer_name: 'Asha Verma', customer_email: 'a@example.com' }), 'Asha Verma (a@example.com)');
   assert.equal(customerLabel({ customer_name: null, customer_email: null }), 'the customer');
   assert.equal(customerLabel({ customer_name: '  ', customer_email: 'x@y.z' }), 'the customer (x@y.z)');
+});
+
+test('a GST state code must be two digits, as the server insists', () => {
+  assert.equal(checkStateCode('07'), '07');
+  assert.equal(checkStateCode(' 27 '), '27');
+  assert.equal(checkStateCode('7'), null); // the server answers 422 to a one-digit code
+  assert.equal(checkStateCode(''), null);
+  assert.equal(checkStateCode('abc'), null);
+  assert.equal(checkStateCode('123'), null);
+});
+
+test('a financial year typed the usual ways becomes the 4-digit code the server filters on', () => {
+  assert.equal(normaliseFy('2026-27'), '2627');
+  assert.equal(normaliseFy('2026-2027'), '2627');
+  assert.equal(normaliseFy('26-27'), '2627');
+  assert.equal(normaliseFy('2627'), '2627');
+  assert.equal(normaliseFy('  2526 '), '2526');
+  assert.equal(normaliseFy(''), '');
+});
+
+test('a reply that already landed is spotted, one that did not is not', () => {
+  const attempt = { body: 'We have refunded you.', internal: false, idsBefore: ['m1', 'm2'] };
+  const thread = [
+    { id: 'm1', author: 'customer', body: 'Where is my money?' },
+    { id: 'm2', author: 'staff', body: 'We have refunded you.' }, // an OLD identical reply is not the attempt
+  ];
+  assert.equal(replyAlreadyLanded(thread, attempt), false);
+  assert.equal(replyAlreadyLanded([...thread, { id: 'm3', author: 'staff', body: ' We have refunded you. ' }], attempt), true);
+  // a note and a reply with the same words are different things
+  assert.equal(replyAlreadyLanded([...thread, { id: 'm3', author: 'staff', body: 'We have refunded you.', internal: true }], attempt), false);
+  // a customer saying the same words is not our reply
+  assert.equal(replyAlreadyLanded([...thread, { id: 'm3', author: 'customer', body: 'We have refunded you.' }], attempt), false);
+});
+
+test('a confirmed amount that no longer holds stops the action before anything is sent', () => {
+  assert.doesNotThrow(() => assertSameAmount(46900, 46900));
+  assert.throws(
+    () => assertSameAmount(46900, 40000),
+    (e: Error & { status?: number }) => e.status === 409 && /Nothing was sent/.test(e.message),
+  );
 });

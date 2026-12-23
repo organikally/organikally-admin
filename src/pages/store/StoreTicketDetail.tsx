@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -11,6 +11,7 @@ import { ConfirmDialog, Notice } from '@/components/store/ConfirmDialog';
 import { dateTime, fromNow } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { useActionRunner } from '@/lib/useActionRunner';
+import { HttpError } from '@/api/httpError';
 import { useDraft } from '@/lib/useDraft';
 import {
   MAX_REPLY_CHARS,
@@ -19,7 +20,9 @@ import {
   TICKET_STATUSES,
   categoryLabel,
   checkReply,
+  replyAlreadyLanded,
 } from '@/lib/tickets';
+import type { UnsureReply } from '@/lib/tickets';
 import { useAuth } from '@/auth/AuthContext';
 import type { TicketAdmin, TicketStatus } from '@/api/types';
 
@@ -44,6 +47,9 @@ export function StoreTicketDetailPage() {
   const [internal, setInternal] = useState(false);
   const [replyStatus, setReplyStatus] = useState<'' | TicketStatus>('');
   const [closing, setClosing] = useState(false);
+  // A reply whose answer never came back. It goes to the customer by email and cannot be taken back, so
+  // the next send first looks in the thread to see whether it already landed.
+  const unsure = useRef<UnsureReply | null>(null);
 
   function refreshed(next: TicketAdmin) {
     qc.setQueryData(['store', 'ticket', id], next);
@@ -65,20 +71,49 @@ export function StoreTicketDetailPage() {
 
   function send() {
     if (!check.ok) return;
+    const text = body.trim();
+    const kind = internal;
+    const idsBefore = (ticket.data?.messages ?? []).map((m) => m.id);
     void runner.run(
       'reply',
-      () =>
-        storeApi.tickets.reply(t.id, {
-          body: body.trim(),
-          internal,
-          status: !internal && replyStatus ? replyStatus : undefined,
-        }),
+      async () => {
+        const earlier = unsure.current;
+        if (earlier && earlier.body === text && earlier.internal === kind) {
+          const r = await ticket.refetch();
+          if (r.isError || !r.data) {
+            throw new Error('Could not check whether your earlier send went through. Nothing was sent now. Try again.');
+          }
+          if (replyAlreadyLanded(r.data.messages ?? [], earlier)) {
+            unsure.current = null;
+            return { landed: true as const, ticket: r.data };
+          }
+        }
+        unsure.current = { body: text, internal: kind, idsBefore: earlier?.body === text && earlier.internal === kind ? earlier.idsBefore : idsBefore };
+        const next = await storeApi.tickets.reply(t.id, {
+          body: text,
+          internal: kind,
+          status: !kind && replyStatus ? replyStatus : undefined,
+        });
+        return { landed: false as const, ticket: next };
+      },
       {
-        success: internal ? 'Note saved. The customer cannot see it.' : `Reply sent to ${who}.`,
-        onSuccess: (next) => {
+        success: (res) =>
+          res.landed
+            ? 'That reply had already gone through earlier. It was not sent again.'
+            : kind
+              ? 'Note saved. The customer cannot see it.'
+              : `Reply sent to ${who}.`,
+        onSuccess: (res) => {
+          unsure.current = null;
           clearBody();
           setReplyStatus('');
-          refreshed(next);
+          refreshed(res.ticket);
+        },
+        onError: (e) => {
+          // A clear refusal sent nothing, so the next try is a fresh one. Anything else may have landed.
+          if (e instanceof HttpError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
+            unsure.current = null;
+          }
         },
       },
     );
