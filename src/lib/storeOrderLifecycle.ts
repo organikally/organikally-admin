@@ -106,20 +106,31 @@ export function availableStoreActions(
   const pending = unconfirmedRefund(o.refund_events);
   const shipment = o.shipment?.status ?? 'pending';
   const cancelBlock = cancelling ? 'This order is being cancelled: waiting for the refund to finish.' : null;
+  // Goods never leave while the whole payment is (being) given back or was taken back by the bank.
+  const moneyGone =
+    o.total_paise > 0 &&
+    (o.refund_total_paise ?? 0) + (o.refund_pending_paise ?? 0) + (o.dispute_lost_paise ?? 0) >= o.total_paise;
+  const moneyBlock = moneyGone
+    ? 'The whole payment is refunded, being refunded or taken back by the bank: do not pack or ship this order.'
+    : null;
 
   const pack: ActionState =
     o.status !== 'confirmed'
       ? no('Only a confirmed order can be packed.')
       : cancelBlock
         ? no(cancelBlock)
-        : yes;
+        : moneyBlock
+          ? no(moneyBlock)
+          : yes;
 
   const ship: ActionState =
     o.status !== 'packed'
       ? no('Only a packed order can be shipped.')
       : cancelBlock
         ? no(cancelBlock)
-        : yes;
+        : moneyBlock
+          ? no(moneyBlock)
+          : yes;
 
   const bookCourier: ActionState =
     o.status !== 'packed'
@@ -130,7 +141,9 @@ export function availableStoreActions(
           ? no('No courier is connected. Type the AWB in "Ship" instead.')
           : cancelBlock
             ? no(cancelBlock)
-            : yes;
+            : moneyBlock
+              ? no(moneyBlock)
+              : yes;
 
   const deliver: ActionState = o.status === 'shipped' ? yes : no('Only a shipped order can be delivered.');
 

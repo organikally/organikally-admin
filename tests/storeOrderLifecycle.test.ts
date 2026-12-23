@@ -126,3 +126,14 @@ test('a payment the bank took back cannot be refunded or cancelled-and-refunded 
   assert.equal(part.refund.allowed, true);
   assert.equal(cancelImpact({ ...base, dispute_lost_paise: 6900 }).refund_paise, 40000);
 });
+
+test('goods are not packed or shipped once the whole payment is refunded or on its way back', () => {
+  const full = { ...paid, refund_pending_paise: 46900 };
+  assert.equal(availableStoreActions(full).pack.allowed, false);
+  assert.equal(availableStoreActions({ ...full, status: 'packed' }).ship.allowed, false);
+  assert.equal(availableStoreActions({ ...full, status: 'packed', shipment: { status: 'packed', awb: null } }, { courierManual: false }).bookCourier.allowed, false);
+  // part of it refunded: still goes out
+  assert.equal(availableStoreActions({ ...paid, refund_total_paise: 10000 }).pack.allowed, true);
+  // a free order has no payment to lose
+  assert.equal(availableStoreActions({ ...paid, total_paise: 0 }).pack.allowed, true);
+});

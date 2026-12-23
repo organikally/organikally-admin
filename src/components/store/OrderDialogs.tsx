@@ -309,7 +309,7 @@ export function ShipDialog({
           <input className="input tnum" maxLength={100} value={awb} onChange={(e) => setAwb(e.target.value)} />
         </Field>
         <Field label="Tracking link" hint="Optional. Must start with https://">
-          <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
+          <input className="input" maxLength={500} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
         </Field>
         {urlBad && <p className="text-xs text-danger">That does not look like a web link.</p>}
         {error && <Notice tone="danger">{error}</Notice>}
