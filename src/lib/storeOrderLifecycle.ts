@@ -33,6 +33,8 @@ export interface OrderFacts {
   refund_pending_paise?: number | null;
   cancel_requested?: boolean;
   dispute_open?: boolean;
+  /** Taken back by the bank in a lost dispute: nothing is left to refund of it. */
+  dispute_lost_paise?: number | null;
   refund_events?: Pick<RefundEvent, 'status' | 'unconfirmed' | 'amount_paise'>[];
   shipment?: { status?: ShipmentStatus; awb?: string | null } | null;
   invoice?: { status?: string } | null;
@@ -143,6 +145,8 @@ export function availableStoreActions(
     cancel = no('A cancellation is already in progress.');
   } else if (o.dispute_open && isPaid(o)) {
     cancel = no('A payment dispute is open: refunds and cancels are blocked.');
+  } else if ((o.dispute_lost_paise ?? 0) > 0 && isPaid(o) && o.status !== 'created' && o.status !== 'pending_payment' && o.status !== 'payment_failed') {
+    cancel = no('The bank took this payment back in a lost dispute: there is nothing left to refund.');
   } else {
     cancel = yes;
   }

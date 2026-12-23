@@ -49,3 +49,19 @@ test('refundableBalance subtracts refunded and pending money, never below zero',
   assert.equal(refundableBalance({ total_paise: 100, refund_total_paise: 500 }), 0);
   assert.equal(refundableBalance({ total_paise: 100, refund_total_paise: null, refund_pending_paise: null }), 100);
 });
+
+test('commas must be real thousands separators: "1,25" is a slip, not 125 rupees', () => {
+  for (const bad of ['1,25', '1,2', '12,34', '1,2500', ',250', '1,,250', '250,', '1,250,5', '1,25.50']) {
+    assert.equal(parseRupees(bad).ok, false, `"${bad}" should be refused`);
+  }
+  assert.equal(paise('1,250'), 125000);
+  assert.equal(paise('12,50,000'), 125000000); // Indian grouping
+  assert.equal(paise('1,250,000'), 125000000); // Western grouping
+  assert.equal(paise('₹ 1,25,000.50'), 12500050);
+});
+
+test('money lost to the bank in a dispute is not refundable', () => {
+  assert.equal(refundableBalance({ total_paise: 46900, dispute_lost_paise: 46900 }), 0);
+  assert.equal(refundableBalance({ total_paise: 46900, refund_total_paise: 10000, dispute_lost_paise: 6900 }), 30000);
+  assert.equal(refundableBalance({ total_paise: 46900, dispute_lost_paise: null }), 46900);
+});

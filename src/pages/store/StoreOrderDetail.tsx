@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -17,6 +17,7 @@ import {
 import { storeApi } from '@/api/storeClient';
 import { newIdempotencyKey } from '@/api/http';
 import { HttpError } from '@/api/httpError';
+import { assertSameAmount, readAgain } from '@/lib/confirmAmount';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button, Card, CardHeader, ErrorState, LoadingState } from '@/components/ui/primitives';
 import {
@@ -50,10 +51,11 @@ import { dateTime, formatPaise } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { refundableBalance } from '@/lib/money';
 import { useActionRunner } from '@/lib/useActionRunner';
-import { createKeyHolder } from '@/lib/idempotency';
+import { createKeyHolder, shouldKeepKey } from '@/lib/idempotency';
 import {
   STORE_ORDER_FLOW,
   availableStoreActions,
+  cancelImpact,
   hasFailedRefund,
   isStoreTerminal,
   unconfirmedRefund,
@@ -108,6 +110,9 @@ export function StoreOrderDetailPage() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [openMessage, setOpenMessage] = useState<string | null>(null);
   const keys = useRef(createKeyHolder(newIdempotencyKey));
+  // True after a refund attempt whose outcome is unknown. The refund window stays shut until the person
+  // has closed it and looked at the Refunds list.
+  const [refundUnsure, setRefundUnsure] = useState(false);
 
   function reload() {
     void order.refetch();
@@ -117,6 +122,7 @@ export function StoreOrderDetailPage() {
 
   function close() {
     setDialog(null);
+    setRefundUnsure(false);
     runner.clearError();
   }
   /** Show the answer at once, then fetch the full record (the answer has no returns or messages). */
@@ -145,6 +151,31 @@ export function StoreOrderDetailPage() {
     [o, courier.data],
   );
   const timeline = useMemo<TimelineItem[]>(() => (o ? buildOrderTimeline(o) : []), [o]);
+
+  // A dialog is a decision about the order as it was when it opened. When a reload shows the action is
+  // no longer possible (a refund is now waiting on Razorpay, the order has shipped, a customer cancelled),
+  // the dialog goes away instead of staying open on a button the server will refuse, or worse, accept
+  // with different figures.
+  const busyNow = runner.isBusy;
+  useEffect(() => {
+    if (!actions || busyNow || dialog === null) return;
+    const gone =
+      (dialog === 'ship' && !actions.ship.allowed) ||
+      (dialog === 'book' && !actions.bookCourier.allowed) ||
+      (dialog === 'cancel' && !actions.cancel.allowed) ||
+      (dialog === 'refund' && !actions.refund.allowed) ||
+      (dialog === 'resume' && !actions.resumeRefund.allowed) ||
+      (dialog === 'returned' && !actions.markReturned.allowed) ||
+      (dialog === 'invoice' && !actions.generateInvoice.allowed) ||
+      (dialog === 'resolve' && !o?.needs_reconciliation);
+    if (gone) {
+      setDialog(null);
+      setRefundUnsure(false);
+      runner.clearError();
+    }
+    // runner.clearError is stable enough; the rest are the inputs of `gone`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [actions, dialog, busyNow, o?.needs_reconciliation]);
 
   if (order.isLoading) return <LoadingState />;
   if (order.isError && !o) return <ErrorState message={errorMessage(order.error)} onRetry={() => order.refetch()} />;
@@ -730,14 +761,24 @@ export function StoreOrderDetailPage() {
           busy={busy}
           error={runner.error}
           onClose={close}
-          onSubmit={(reason) =>
-            void runner.run('cancel', () => storeApi.orders.cancel(id, reason), {
-              inline: true,
-              checkFirst: true,
-              success: (next) =>
-                next.cancel_requested ? 'Cancelling: waiting for Razorpay to confirm the refund.' : 'Order cancelled.',
-              onSuccess: done,
-            })
+          onSubmit={(reason, confirmedRefund) =>
+            void runner.run(
+              'cancel',
+              async () => {
+                // A cancel refunds whatever is left when it runs. Read the order again and send only if
+                // that is still the figure that was confirmed.
+                const fresh = await readAgain(() => order.refetch());
+                assertSameAmount(confirmedRefund, cancelImpact(fresh).refund_paise);
+                return storeApi.orders.cancel(id, reason);
+              },
+              {
+                inline: true,
+                checkFirst: true,
+                success: (next) =>
+                  next.cancel_requested ? 'Cancelling: waiting for Razorpay to confirm the refund.' : 'Order cancelled.',
+                onSuccess: done,
+              },
+            )
           }
         />
       )}
@@ -746,6 +787,7 @@ export function StoreOrderDetailPage() {
           order={o}
           busy={busy}
           error={runner.error}
+          locked={refundUnsure}
           onClose={close}
           onSubmit={(body, fingerprint) => {
             const key = keys.current.keyFor(fingerprint);
@@ -759,7 +801,11 @@ export function StoreOrderDetailPage() {
               },
               onError: (e) => {
                 const status = e instanceof HttpError ? e.status : 0;
-                keys.current.settle({ status, message: errorMessage(e) });
+                const failure = { status, message: errorMessage(e) };
+                keys.current.settle(failure);
+                // A plain Error is our own "nothing was sent"; every other failure with a held key is a
+                // refund that may or may not have happened.
+                if (e instanceof HttpError && shouldKeepKey(failure)) setRefundUnsure(true);
               },
             });
           }}

@@ -6,7 +6,7 @@ import { formatPaise } from '@/lib/format';
 import { parseRupees, paiseToInput, refundableBalance } from '@/lib/money';
 import { cancelImpact, invoiceIsLate } from '@/lib/storeOrderLifecycle';
 import { isSafeHttpUrl } from '@/lib/openDocument';
-import { fixLinkFor } from '@/lib/invoices';
+import { checkStateCode, fixLinkFor } from '@/lib/invoices';
 import type { InvoiceBlocker, StoreOrderAdmin } from '@/api/types';
 import { Link } from 'react-router-dom';
 import { STORE_ACTION_NOTE } from '@/lib/storeOrderLifecycle';
@@ -28,9 +28,12 @@ export function RefundDialog({
   order,
   busy,
   error,
+  locked,
   onClose,
   onSubmit,
 }: Common & {
+  /** Set after an attempt whose outcome is unknown: the person must close and check before sending again. */
+  locked?: boolean;
   onSubmit: (body: { amount_paise: number; reason: string }, fingerprint: string) => void;
 }) {
   const left = refundableBalance(order);
@@ -74,13 +77,13 @@ export function RefundDialog({
               Back
             </Button>
             <Button
-              disabled={busy || !valid}
+              disabled={busy || !valid || locked}
               onClick={() =>
                 onSubmit(
                   { amount_paise: paise, reason: trimmedReason },
-                  // Refunds already made are part of the request: once an earlier attempt has landed, the
-                  // same figures are a NEW refund and need a new key.
-                  JSON.stringify([order.id, paise, trimmedReason, order.refund_events?.length ?? 0]),
+                  // The same order, amount and reason is the same request, so a retry after a lost answer
+                  // reuses its key and Razorpay answers with the first refund instead of making a second.
+                  JSON.stringify([order.id, paise, trimmedReason]),
                 )
               }
             >
@@ -138,6 +141,13 @@ export function RefundDialog({
             Razorpay sends the money to the customer's original payment method. It is asked of Razorpay now and cannot be
             taken back. Pressing the button twice cannot refund twice.
           </p>
+          {locked && (
+            <Notice tone="danger">
+              We could not confirm whether this refund went through. Close this window and look at the Refunds list on
+              the order before doing anything else. If the same refund is still wanted, opening this again sends it with
+              the same request number, so it still cannot pay twice.
+            </Notice>
+          )}
           {error && <Notice tone="danger">{error}</Notice>}
         </div>
       )}
@@ -193,7 +203,10 @@ export function CancelDialog({
   error,
   onClose,
   onSubmit,
-}: Common & { onSubmit: (reason: string) => void }) {
+}: Common & {
+  /** `confirmedRefundPaise` is the figure on screen: the page checks it still holds before it sends. */
+  onSubmit: (reason: string, confirmedRefundPaise: number) => void;
+}) {
   const [reason, setReason] = useState('');
   const impact = cancelImpact(order);
   const trimmed = reason.trim();
@@ -205,7 +218,7 @@ export function CancelDialog({
       confirmLabel={impact.paid ? `Cancel and refund ${formatPaise(impact.refund_paise)}` : 'Cancel order'}
       danger
       onClose={onClose}
-      onConfirm={() => onSubmit(trimmed)}
+      onConfirm={() => onSubmit(trimmed, impact.refund_paise)}
       busy={busy}
       error={error}
       disabled={!valid}
@@ -218,7 +231,10 @@ export function CancelDialog({
       {impact.paid ? (
         <>
           <p>
-            The customer is refunded in full through Razorpay. The order keeps its current status, shown as "cancelling",
+            {order.refund_total_paise > 0
+              ? `The rest of the payment (${formatPaise(impact.refund_paise)}) is refunded through Razorpay; ${formatPaise(order.refund_total_paise)} was already refunded.`
+              : 'The customer is refunded in full through Razorpay.'}{' '}
+            The order keeps its current status, shown as "cancelling",
             until Razorpay confirms the refund; only then does it become cancelled. If the refund fails the order stays
             active and you can try again.
           </p>
@@ -436,7 +452,7 @@ export function InvoiceDialog({
   const { can } = useAuth();
   const [state, setState] = useState('');
   const late = invoiceIsLate(order.status);
-  const stateOk = !needsState || /^\d{1,2}$/.test(state.trim());
+  const stateOk = !needsState || checkStateCode(state) !== null;
   return (
     <ConfirmDialog
       open
@@ -487,7 +503,7 @@ export function InvoiceDialog({
       {needsState && (
         <Field
           label="GST state code of the delivery address"
-          hint="The server could not read the state the customer typed. Enter its 2-digit GST state code."
+          hint="The server could not read the state the customer typed. Enter its 2-digit GST state code, with the leading zero (07, not 7)."
           required
         >
           <input

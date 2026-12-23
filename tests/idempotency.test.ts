@@ -47,3 +47,26 @@ test('minted uuid-style keys satisfy the refund key rule', () => {
   assert.equal(isValidRefundKey('has space in it 12345'), false);
   assert.equal(isValidRefundKey('abc_DEF-123456'), true);
 });
+
+test('a held key is forgotten after the hold time: a retry hours later is a new decision', () => {
+  let n = 0;
+  let clock = 1_000_000;
+  const holder = createKeyHolder(() => `key-number-${++n}`, () => clock, 30 * 60_000);
+  const first = holder.keyFor('r');
+  holder.settle({ status: 0 });
+  clock += 29 * 60_000;
+  assert.equal(holder.keyFor('r'), first); // still inside the hold
+  clock += 2 * 60_000; // 31 minutes since it was made
+  assert.equal(holder.held(), null);
+  assert.notEqual(holder.keyFor('r'), first);
+});
+
+test('the same order, amount and reason keep one key whatever else changes on the page', () => {
+  let n = 0;
+  const holder = createKeyHolder(() => `key-number-${++n}`);
+  const fp = JSON.stringify(['order-1', 10000, 'damaged']);
+  const first = holder.keyFor(fp);
+  holder.settle({ status: 504 });
+  // the page reloaded and now shows more refunds: the request is still the same request
+  assert.equal(holder.keyFor(JSON.stringify(['order-1', 10000, 'damaged'])), first);
+});

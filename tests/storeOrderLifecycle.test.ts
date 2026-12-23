@@ -115,3 +115,14 @@ test('invoicing a shipped or delivered order is late', () => {
   assert.equal(invoiceIsLate('delivered'), true);
   assert.equal(invoiceIsLate('packed'), false);
 });
+
+test('a payment the bank took back cannot be refunded or cancelled-and-refunded again', () => {
+  const base = { status: 'confirmed' as const, payment_status: 'captured' as const, total_paise: 46900, dispute_lost_paise: 46900 };
+  const a = availableStoreActions(base);
+  assert.equal(a.refund.allowed, false);
+  assert.equal(a.cancel.allowed, false);
+  // part of it lost: only the rest is refundable
+  const part = availableStoreActions({ ...base, dispute_lost_paise: 6900 });
+  assert.equal(part.refund.allowed, true);
+  assert.equal(cancelImpact({ ...base, dispute_lost_paise: 6900 }).refund_paise, 40000);
+});

@@ -35,20 +35,30 @@ export interface KeyHolder {
   held(): string | null;
 }
 
-export function createKeyHolder(mint: () => string): KeyHolder {
-  let current: { fingerprint: string; key: string } | null = null;
+/** A held key is forgotten after this long: a retry hours later is a new decision, not a repeat. */
+export const KEY_HOLD_MS = 30 * 60_000;
+
+export function createKeyHolder(
+  mint: () => string,
+  now: () => number = Date.now,
+  holdMs: number = KEY_HOLD_MS,
+): KeyHolder {
+  let current: { fingerprint: string; key: string; at: number } | null = null;
+  const fresh = () => (current && now() - current.at <= holdMs ? current : null);
   return {
     keyFor(fingerprint) {
-      if (!current || current.fingerprint !== fingerprint) {
-        current = { fingerprint, key: mint() };
+      const held = fresh();
+      if (!held || held.fingerprint !== fingerprint) {
+        current = { fingerprint, key: mint(), at: now() };
       }
-      return current.key;
+      return (current as { key: string }).key;
     },
     settle(failure) {
       if (!failure || !shouldKeepKey(failure)) current = null;
     },
     held() {
-      return current ? current.fingerprint : null;
+      const held = fresh();
+      return held ? held.fingerprint : null;
     },
   };
 }

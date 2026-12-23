@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, IndianRupee, PackageCheck, Repeat2, X } from 'lucide-react';
@@ -15,19 +15,22 @@ import { dateTime, formatPaise } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { refundableBalance } from '@/lib/money';
 import { useActionRunner } from '@/lib/useActionRunner';
-import { createKeyHolder } from '@/lib/idempotency';
+import { createKeyHolder, shouldKeepKey } from '@/lib/idempotency';
+import { assertSameAmount, readAgain } from '@/lib/confirmAmount';
+import { unconfirmedRefund } from '@/lib/storeOrderLifecycle';
 import { HttpError } from '@/api/httpError';
 import {
   availableReturnActions,
   checkSelection,
   estimateRefund,
+  exactReturnRefund,
   reasonLabel,
   remainingQty,
   totalRemaining,
 } from '@/lib/storeReturns';
 import type { Selection } from '@/lib/storeReturns';
 import { useAuth } from '@/auth/AuthContext';
-import type { StoreReturnAdmin } from '@/api/types';
+import type { StoreOrderAdmin, StoreReturnAdmin } from '@/api/types';
 
 type Dialog = null | 'approve' | 'reject' | 'received' | 'refund' | 'replace';
 
@@ -60,9 +63,12 @@ export function StoreReturnDetailPage() {
     void order.refetch();
   });
   const keys = useRef(createKeyHolder(newIdempotencyKey));
+  // True after a refund attempt whose outcome is unknown: no new refund until the window is closed and the lists checked.
+  const [refundUnsure, setRefundUnsure] = useState(false);
 
   function close() {
     setDialog(null);
+    setRefundUnsure(false);
     runner.clearError();
   }
   function done(next: StoreReturnAdmin) {
@@ -75,7 +81,39 @@ export function StoreReturnDetailPage() {
   }
 
   const r = ret.data;
-  const actions = useMemo(() => (r ? availableReturnActions(r) : null), [r]);
+  // A refund the server asked Razorpay for and never heard back on. Until it is resumed from the order page
+  // (which finishes that same refund), another refund here could pay the same goods out twice.
+  const waiting = unconfirmedRefund(order.data?.refund_events);
+  const actions = useMemo(() => {
+    if (!r) return null;
+    const base = availableReturnActions(r);
+    if (waiting && base.refund.allowed) {
+      base.refund = {
+        allowed: false,
+        why: 'A refund on this order is waiting for Razorpay\'s answer. Resume it from the order page first.',
+      };
+    }
+    return base;
+  }, [r, waiting]);
+
+  // When a reload shows the action is no longer possible, the dialog goes away rather than staying open
+  // on a button the server would refuse (or accept with different figures).
+  const busyNow = runner.isBusy;
+  useEffect(() => {
+    if (!actions || busyNow || dialog === null) return;
+    const gone =
+      (dialog === 'approve' && !actions.approve.allowed) ||
+      (dialog === 'reject' && !actions.reject.allowed) ||
+      (dialog === 'received' && !actions.received.allowed) ||
+      (dialog === 'refund' && !actions.refund.allowed) ||
+      (dialog === 'replace' && !actions.replace.allowed);
+    if (gone) {
+      setDialog(null);
+      setRefundUnsure(false);
+      runner.clearError();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [actions, dialog, busyNow]);
 
   if (ret.isLoading) return <LoadingState />;
   if (ret.isError && !r) return <ErrorState message={errorMessage(ret.error)} onRetry={() => ret.refetch()} />;
@@ -141,6 +179,16 @@ export function StoreReturnDetailPage() {
       {o?.dispute_open && (
         <Notice tone="danger" className="mb-3">
           A payment dispute is open on this order. Refunds are blocked until it is settled.
+        </Notice>
+      )}
+      {waiting && (
+        <Notice className="mb-3">
+          <span className="font-semibold">A refund of {formatPaise(waiting.amount_paise)} on this order is waiting for Razorpay's answer.</span>{' '}
+          No new refund can start until it is finished.{' '}
+          <Link className="underline" to={`/store/orders/${r.order_id}`}>
+            Open the order and use Resume refund
+          </Link>
+          .
         </Notice>
       )}
       {r.refund_pending_paise > 0 && (
@@ -348,14 +396,44 @@ export function StoreReturnDetailPage() {
         <RefundDialog
           ret={r}
           who={who}
+          orderFull={order.data}
           shippingRefunded={!!order.data?.return_shipping_refunded}
           orderLoaded={!order.isLoading}
           busy={runner.isBusy}
           error={runner.error}
+          locked={refundUnsure}
           onClose={close}
-          onSubmit={(body, fingerprint, expected) => {
+          onSubmit={(body, fingerprint, expected, exactFigure) => {
             const key = keys.current.keyFor(fingerprint);
-            void runner.run('refund', () => storeApi.returns.refund(r.id, body, key), {
+            void runner.run('refund', async () => {
+              // The server prices a return refund from the order's discounts and from the refunds already
+              // made. Read both again and send only if the figure confirmed is still the figure it will use.
+              const [freshRet, freshOrder] = await Promise.all([
+                readAgain(() => ret.refetch()),
+                readAgain(() => order.refetch()),
+              ]);
+              if (unconfirmedRefund(freshOrder.refund_events)) {
+                throw new HttpError(409, 'A refund on this order is waiting for Razorpay\'s answer. Resume it from the order page first.');
+              }
+              const picked = Object.fromEntries(body.lines.map((l) => [l.sku_id, l.qty]));
+              const still = checkSelection(freshRet.lines, picked);
+              if (!still.ok) throw new HttpError(409, still.error ?? 'Those units are no longer available to refund.');
+              const now = exactReturnRefund({
+                lines: freshRet.lines,
+                selection: picked,
+                includeShipping: body.include_shipping,
+                order: freshOrder,
+                refundableBalancePaise: refundableBalance(freshOrder),
+              });
+              if (exactFigure) {
+                if (!now) throw new Error('Could not work the refund out again just before sending. Nothing was sent. Try again.');
+                assertSameAmount(expected, now.total_paise);
+                if (now.over_balance) {
+                  throw new HttpError(409, `That is more than is still refundable on the order (${formatPaise(refundableBalance(freshOrder))}).`);
+                }
+              }
+              return storeApi.returns.refund(r.id, body, key);
+            }, {
               inline: true,
               checkFirst: true,
               success: (next) => {
@@ -368,7 +446,10 @@ export function StoreReturnDetailPage() {
               },
               onError: (e) => {
                 const status = e instanceof HttpError ? e.status : 0;
-                keys.current.settle({ status, message: errorMessage(e) });
+                const failure = { status, message: errorMessage(e) };
+                keys.current.settle(failure);
+                // Our own refusals (409, plain Error) sent nothing. Any other failure with a held key may have moved money.
+                if (e instanceof HttpError && shouldKeepKey(failure)) setRefundUnsure(true);
               },
             });
           }}
@@ -608,24 +689,31 @@ function ReceivedDialog({
 function RefundDialog({
   ret,
   who,
+  orderFull,
   shippingRefunded,
   orderLoaded,
   busy,
   error,
+  locked,
   onClose,
   onSubmit,
 }: {
   ret: StoreReturnAdmin;
   who: string;
+  /** The full order: with it the refund is worked out to the paisa, the way the server does it. */
+  orderFull?: StoreOrderAdmin;
   shippingRefunded: boolean;
   orderLoaded: boolean;
   busy: boolean;
   error: string | null;
+  /** An earlier attempt has an unknown outcome: sending again is held until this window is closed and reopened. */
+  locked?: boolean;
   onClose: () => void;
   onSubmit: (
     body: { lines: { sku_id: string; qty: number }[]; include_shipping: boolean; reason?: string },
     fingerprint: string,
     expectedPaise: number,
+    exactFigure: boolean,
   ) => void;
 }) {
   const preview = ret.refund_preview ?? [];
@@ -639,33 +727,45 @@ function RefundDialog({
   const order = ret.order;
   const shippingFee = order?.shipping_fee_paise ?? 0;
   const shippingBlocked = shippingFee <= 0 || shippingRefunded;
-  const balance = order
-    ? refundableBalance(order)
-    : Number.MAX_SAFE_INTEGER;
+  const balance = orderFull
+    ? refundableBalance(orderFull)
+    : order
+      ? refundableBalance(order)
+      : Number.MAX_SAFE_INTEGER;
 
   const selection: Selection = Object.fromEntries(
     ret.lines.map((l) => [l.sku_id, qty[l.sku_id] === '' ? 0 : Number(qty[l.sku_id])]),
   );
   const check = checkSelection(ret.lines, selection);
-  const est = estimateRefund({
+  const exactFigure = exactReturnRefund({
     lines: ret.lines,
-    preview,
     selection,
     includeShipping: shipping && !shippingBlocked,
-    shippingPaise: shippingFee,
+    order: orderFull,
     refundableBalancePaise: balance,
   });
+  const est =
+    exactFigure ??
+    estimateRefund({
+      lines: ret.lines,
+      preview,
+      selection,
+      includeShipping: shipping && !shippingBlocked,
+      shippingPaise: shippingFee,
+      refundableBalancePaise: balance,
+    });
+  const overBalance = !!exactFigure?.over_balance;
   const reasonOk = reason.length <= 300;
-  const canReview = check.ok && reasonOk && est.total_paise >= 100 && !!order;
+  const canReview = check.ok && reasonOk && est.total_paise >= 100 && !!order && !overBalance;
 
   const body = {
     lines: check.lines,
     include_shipping: shipping && !shippingBlocked,
     reason: reason.trim() || undefined,
   };
-  // The number of refunds already made is part of the request: once an earlier attempt has landed,
-  // the same figures are a NEW refund and need a new key.
-  const fingerprint = JSON.stringify([ret.id, body.lines, body.include_shipping, body.reason ?? '', ret.refunds?.length ?? 0]);
+  // The same return, units, shipping choice and reason is the same request, so a retry after a lost answer
+  // reuses its key and the server answers with the first refund instead of making a second.
+  const fingerprint = JSON.stringify([ret.id, body.lines, body.include_shipping, body.reason ?? '']);
   const amountText = `${est.exact ? '' : 'about '}${formatPaise(est.total_paise)}`;
 
   return (
@@ -690,7 +790,10 @@ function RefundDialog({
             <Button variant="ghost" disabled={busy} onClick={() => setStep('form')}>
               Back
             </Button>
-            <Button disabled={busy || !canReview} onClick={() => onSubmit(body, fingerprint, est.total_paise)}>
+            <Button
+              disabled={busy || !canReview || locked}
+              onClick={() => onSubmit(body, fingerprint, est.total_paise, !!exactFigure)}
+            >
               Refund {amountText} to {order?.customer_name?.split(' ')[0] ?? 'customer'}
             </Button>
           </>
@@ -780,9 +883,16 @@ function RefundDialog({
                 Goods {formatPaise(est.goods_paise)} + shipping {formatPaise(est.shipping_paise)}
               </div>
             )}
-            {est.capped && (
+            {overBalance && (
+              <div className="mt-1 text-xs text-danger">
+                That is more than is still refundable on this order ({formatPaise(balance)}). It cannot be sent.
+              </div>
+            )}
+            {est.capped && !overBalance && (
               <div className="mt-1 text-xs text-warning">
-                Cut down to {formatPaise(balance)}, the most still refundable on this order.
+                {exactFigure
+                  ? 'Cut down to what the goods are worth after discounts, less refunds already made on this order.'
+                  : `Cut down to ${formatPaise(balance)}, the most still refundable on this order.`}
               </div>
             )}
             {!est.exact && !est.capped && (
@@ -828,6 +938,13 @@ function RefundDialog({
             Razorpay sends this to the customer's original payment method. It is asked of Razorpay now and cannot be
             taken back. Pressing the button twice cannot refund twice.
           </p>
+          {locked && (
+            <Notice tone="danger">
+              We could not confirm whether this refund went through. Close this window and look at the Refunds list
+              before doing anything else. Opening it again and sending the same refund reuses the same request number,
+              so it still cannot pay twice.
+            </Notice>
+          )}
           {error && <Notice tone="danger">{error}</Notice>}
         </div>
       )}

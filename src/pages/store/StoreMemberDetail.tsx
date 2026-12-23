@@ -21,6 +21,7 @@ import { formatPaise, num, dateShort, dateTime } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { useActionRunner } from '@/lib/useActionRunner';
 import { membershipRefundState } from '@/lib/membershipRefund';
+import { assertSameAmount, readAgain } from '@/lib/confirmAmount';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/auth/AuthContext';
 import type { CoinLedgerEntry, StoreOrderAdmin } from '@/api/types';
@@ -339,24 +340,38 @@ export function StoreMemberDetailPage() {
       </ConfirmDialog>
 
       <ConfirmDialog
-        open={refundOpen}
+        open={refundOpen && refund.canRefund}
         title={refund.pending ? 'Resume the membership refund' : 'Refund the membership payment'}
         confirmLabel={`${refund.pending ? 'Resume refund of' : 'Refund'} ${formatPaise(refund.amountPaise)}`}
         danger
-        onClose={() => setRefundOpen(false)}
-        onConfirm={() =>
-          void runner.run('refund', () => storeApi.memberships.refund(id, refundReason.trim()), {
-            inline: true,
-            checkFirst: true,
-            success: `Refund of ${formatPaise(refund.amountPaise)} started with Razorpay.`,
-            onSuccess: () => {
-              setRefundOpen(false);
-              setRefundReason('');
-              invalidate();
-              void qc.invalidateQueries({ queryKey: ['store', 'attention'] });
+        onClose={() => {
+          setRefundOpen(false);
+          runner.clearError();
+        }}
+        onConfirm={() => {
+          const confirmed = refund.amountPaise;
+          void runner.run(
+            'refund',
+            async () => {
+              // The server refunds whatever is left of the price when it runs. Read the membership again
+              // and send only if that is still the figure that was confirmed.
+              const fresh = await readAgain(() => membership.refetch());
+              assertSameAmount(confirmed, membershipRefundState(fresh).amountPaise);
+              return storeApi.memberships.refund(id, refundReason.trim());
             },
-          })
-        }
+            {
+              inline: true,
+              checkFirst: true,
+              success: `Refund of ${formatPaise(confirmed)} started with Razorpay.`,
+              onSuccess: () => {
+                setRefundOpen(false);
+                setRefundReason('');
+                invalidate();
+                void qc.invalidateQueries({ queryKey: ['store', 'attention'] });
+              },
+            },
+          );
+        }}
         busy={runner.isBusy}
         error={runner.error}
         facts={[

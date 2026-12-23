@@ -176,27 +176,35 @@ export const storeOrders = {
   list: (q?: StoreOrderListQuery) =>
     request<Paginated<StoreOrderAdmin>>(`${P}/orders`, { query: q }),
   get: (id: string) => request<StoreOrderAdmin>(`${P}/orders/${id}`),
+  // Packing also issues the GST invoice, so it can outlast the 30-second default. A request the
+  // browser gave up on may still finish on the server; the screens treat that as "check first".
   pack: (id: string) =>
     request<StoreOrderAdmin>(`${P}/orders/${id}/pack`, {
       method: 'POST',
       idempotencyKey: newIdempotencyKey(),
+      timeoutMs: 60_000,
     }),
   ship: (id: string, body: ShipInput) =>
     request<StoreOrderAdmin>(`${P}/orders/${id}/ship`, {
       method: 'POST',
       body,
       idempotencyKey: newIdempotencyKey(),
+      timeoutMs: 60_000,
     }),
   deliver: (id: string) =>
     request<StoreOrderAdmin>(`${P}/orders/${id}/deliver`, {
       method: 'POST',
       idempotencyKey: newIdempotencyKey(),
+      timeoutMs: 60_000,
     }),
+  // A paid order is cancelled by refunding it: the server looks the payment up at Razorpay and then
+  // asks for the refund (20 s each), so the default 30 s would give up on a cancel that is still working.
   cancel: (id: string, reason: string) =>
     request<StoreOrderAdmin>(`${P}/orders/${id}/cancel`, {
       method: 'POST',
       body: { reason },
       idempotencyKey: newIdempotencyKey(),
+      timeoutMs: 60_000,
     }),
   // `refundKey` goes out as X-Refund-Idempotency (COMMERCE_API 0). A repeat with
   // the same key returns the first refund instead of making a second one. Leave

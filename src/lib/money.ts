@@ -2,6 +2,9 @@
 // and integers so there is no floating-point rounding (19.99 * 100 is
 // 1998.9999999999998 in JavaScript).
 
+// Western (1,250,000) or Indian (12,50,000) digit grouping, with an optional decimal part.
+const GROUPED = /^(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d*)?$/;
+
 export type ParsedRupees = { ok: true; paise: number } | { ok: false; error: string };
 
 // Nothing in this store is worth more than this; a bigger number is a typo.
@@ -12,7 +15,13 @@ export const MAX_RUPEES = 10_000_000; // one crore
  * Rejects empty input, zero, negatives, more than two decimals, exponents.
  */
 export function parseRupees(input: string): ParsedRupees {
-  const raw = (input ?? '').trim().replace(/^₹\s*/, '').replace(/,/g, '');
+  const typed = (input ?? '').trim().replace(/^₹\s*/, '');
+  // Commas are only thousands separators. "1,25" is not 125 rupees: it is a slip (or a decimal
+  // comma), and on a refund the wrong guess moves the wrong money. Accept 1,250 and 1,25,000 only.
+  if (typed.includes(',') && !GROUPED.test(typed)) {
+    return { ok: false, error: 'Check the commas. Write 1,250 or 1250, and use a dot for paise: 1250.50.' };
+  }
+  const raw = typed.replace(/,/g, '');
   if (raw === '') return { ok: false, error: 'Enter an amount.' };
   if (raw.startsWith('-')) return { ok: false, error: 'The amount cannot be negative.' };
   if (!/^\d*\.?\d*$/.test(raw) || raw === '.') {
@@ -42,8 +51,13 @@ export function refundableBalance(order: {
   total_paise: number;
   refund_total_paise?: number | null;
   refund_pending_paise?: number | null;
+  /** Money the bank took back in a lost dispute: it is gone, so refunding it again pays twice. */
+  dispute_lost_paise?: number | null;
 }): number {
   const left =
-    (order.total_paise ?? 0) - (order.refund_total_paise ?? 0) - (order.refund_pending_paise ?? 0);
+    (order.total_paise ?? 0) -
+    (order.refund_total_paise ?? 0) -
+    (order.refund_pending_paise ?? 0) -
+    (order.dispute_lost_paise ?? 0);
   return Math.max(0, left);
 }

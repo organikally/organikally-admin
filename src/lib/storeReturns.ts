@@ -104,6 +104,81 @@ export interface RefundEstimate {
 
 export type Selection = Record<string, number>; // sku_id -> qty to refund
 
+/** The slice of a full order (GET /orders/{id}) the server reads when it works out a return refund. */
+export interface OrderMoneyFacts {
+  subtotal_paise: number;
+  items?: { line_total_paise: number }[];
+  coupon_discount_paise?: number | null;
+  member_discount_paise?: number | null;
+  coin_discount_paise?: number | null;
+  shipping_fee_paise: number;
+  return_shipping_refunded?: boolean;
+  /** Every return of the order, with its refunds. Without it the figure cannot be exact. */
+  returns?: { refunds?: { status: string; amount_paise: number; shipping_paise?: number | null }[] }[];
+}
+
+/**
+ * What `qty` units of one line are worth after their share of the order's discounts.
+ * The server's rule, to the paisa: value - floor(discount * value / subtotal). BigInt,
+ * because discount * value can pass what a double holds exactly.
+ */
+export function goodsRefundPaise(unitPaise: number, qty: number, subtotal: number, discount: number): number {
+  const value = Math.trunc(unitPaise) * Math.trunc(qty);
+  if (!Number.isFinite(value)) return 0;
+  if (!(subtotal > 0) || !(discount > 0)) return Math.max(0, value);
+  const share = Number((BigInt(Math.trunc(discount)) * BigInt(value)) / BigInt(Math.trunc(subtotal)));
+  return Math.max(0, value - share);
+}
+
+export interface ExactReturnRefund extends RefundEstimate {
+  /** More than the order still has to give back: the server answers 409, nothing is sent. */
+  over_balance: boolean;
+}
+
+/**
+ * The refund exactly as the server will work it out, or null when the order does not carry
+ * enough to do so (then use `estimateRefund`). Mirrors store_returns.refund: the goods are
+ * cut down to what the order's goods are worth after discounts, less what other refunds on
+ * this order already took; shipping is added once.
+ */
+export function exactReturnRefund(args: {
+  lines: ReturnLine[];
+  selection: Selection;
+  includeShipping: boolean;
+  order: OrderMoneyFacts | undefined | null;
+  refundableBalancePaise: number;
+}): ExactReturnRefund | null {
+  const o = args.order;
+  if (!o || !o.returns) return null;
+  const subtotal = o.subtotal_paise || (o.items ?? []).reduce((n, i) => n + (i.line_total_paise ?? 0), 0);
+  const discount =
+    (o.member_discount_paise ?? 0) + (o.coupon_discount_paise ?? 0) + (o.coin_discount_paise ?? 0);
+  let goods = 0;
+  for (const line of args.lines) {
+    const qty = args.selection[line.sku_id] ?? 0;
+    if (qty > 0) goods += goodsRefundPaise(line.unit_price_paise, qty, subtotal, discount);
+  }
+  let planned = 0;
+  for (const r of o.returns) {
+    for (const f of r.refunds ?? []) {
+      if (f.status !== 'failed') planned += (f.amount_paise ?? 0) - (f.shipping_paise ?? 0);
+    }
+  }
+  const cap = Math.max(0, Math.max(0, subtotal - discount) - planned);
+  const capped = goods > cap;
+  if (capped) goods = cap;
+  const shipping = args.includeShipping && o.shipping_fee_paise > 0 && !o.return_shipping_refunded ? o.shipping_fee_paise : 0;
+  const total = goods + shipping;
+  return {
+    goods_paise: goods,
+    shipping_paise: shipping,
+    total_paise: total,
+    exact: true,
+    capped,
+    over_balance: total > Math.max(0, args.refundableBalancePaise),
+  };
+}
+
 /**
  * What a partial refund will come to, for the confirmation. The server works
  * out each line's refund after its share of the discounts, rounded down; for the
