@@ -55,6 +55,17 @@ const StoreStockAlertsPage = lazy(() => import('@/pages/store/StoreStockAlerts')
 const StoreMembersPage = lazy(() => import('@/pages/store/StoreMembers').then((m) => ({ default: m.StoreMembersPage })));
 const StoreMemberDetailPage = lazy(() => import('@/pages/store/StoreMemberDetail').then((m) => ({ default: m.StoreMemberDetailPage })));
 const StoreMembershipSettingsPage = lazy(() => import('@/pages/store/StoreMembershipSettings').then((m) => ({ default: m.StoreMembershipSettingsPage })));
+const StoreAttentionPage = lazy(() => import('@/pages/store/StoreAttention').then((m) => ({ default: m.StoreAttentionPage })));
+const StoreReturnsPage = lazy(() => import('@/pages/store/StoreReturns').then((m) => ({ default: m.StoreReturnsPage })));
+const StoreReturnDetailPage = lazy(() => import('@/pages/store/StoreReturnDetail').then((m) => ({ default: m.StoreReturnDetailPage })));
+const StoreTicketsPage = lazy(() => import('@/pages/store/StoreTickets').then((m) => ({ default: m.StoreTicketsPage })));
+const StoreTicketDetailPage = lazy(() => import('@/pages/store/StoreTicketDetail').then((m) => ({ default: m.StoreTicketDetailPage })));
+const StoreFeedbackPage = lazy(() => import('@/pages/store/StoreFeedback').then((m) => ({ default: m.StoreFeedbackPage })));
+const StoreMessagesPage = lazy(() => import('@/pages/store/StoreMessages').then((m) => ({ default: m.StoreMessagesPage })));
+const StoreInvoicesPage = lazy(() => import('@/pages/store/StoreInvoices').then((m) => ({ default: m.StoreInvoicesPage })));
+const StoreDisputesPage = lazy(() => import('@/pages/store/StoreDisputes').then((m) => ({ default: m.StoreDisputesPage })));
+const StoreReconciliationPage = lazy(() => import('@/pages/store/StoreReconciliation').then((m) => ({ default: m.StoreReconciliationPage })));
+const StoreBusinessSettingsPage = lazy(() => import('@/pages/store/StoreBusinessSettings').then((m) => ({ default: m.StoreBusinessSettingsPage })));
 const StorePushCampaignsPage = lazy(() => import('@/pages/store/StorePushCampaigns').then((m) => ({ default: m.StorePushCampaignsPage })));
 
 export default function App() {
@@ -384,6 +395,95 @@ function AuthedRoutes() {
         element={
           <RequireCap caps={['store_customers_manage']}>
             <StorePushCampaignsPage />
+          </RequireCap>
+        }
+      />
+
+      <Route
+        path="store/attention"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <StoreAttentionPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/returns"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <StoreReturnsPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/returns/:id"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <StoreReturnDetailPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/support"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <StoreTicketsPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/support/:id"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <StoreTicketDetailPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/feedback"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <StoreFeedbackPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/messages"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <StoreMessagesPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/invoices"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <StoreInvoicesPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/disputes"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <StoreDisputesPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/reconciliation"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <StoreReconciliationPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/business"
+        element={
+          <RequireCap caps={['store_settings_manage']}>
+            <StoreBusinessSettingsPage />
           </RequireCap>
         }
       />
