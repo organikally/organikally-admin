@@ -3,6 +3,10 @@ import type { ReactNode } from 'react';
 import clsx from 'clsx';
 import { X } from 'lucide-react';
 
+// Open dialogs, oldest first. Only the newest one answers Escape and Tab, so a
+// confirmation opened on top of another dialog closes alone.
+const openStack: symbol[] = [];
+
 export function Modal({
   open,
   onClose,
@@ -10,6 +14,7 @@ export function Modal({
   children,
   footer,
   size = 'md',
+  closeOnBackdrop = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -17,6 +22,8 @@ export function Modal({
   children: ReactNode;
   footer?: ReactNode;
   size?: 'sm' | 'md' | 'lg';
+  /** Set false for forms, so a stray click outside does not throw away what was typed. */
+  closeOnBackdrop?: boolean;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   // Keep the latest onClose without making it an effect dependency — callers
@@ -28,7 +35,10 @@ export function Modal({
   useEffect(() => {
     if (!open) return;
     const node = dialogRef.current;
+    const me = Symbol('modal');
+    openStack.push(me);
     const onKey = (e: KeyboardEvent) => {
+      if (openStack[openStack.length - 1] !== me) return;
       if (e.key === 'Escape') {
         onCloseRef.current();
         return;
@@ -57,6 +67,8 @@ export function Modal({
       )?.focus();
     }, 0);
     return () => {
+      const at = openStack.indexOf(me);
+      if (at >= 0) openStack.splice(at, 1);
       window.removeEventListener('keydown', onKey);
       window.clearTimeout(id);
     };
@@ -67,7 +79,7 @@ export function Modal({
     <div
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 sm:items-center sm:p-8"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (closeOnBackdrop && e.target === e.currentTarget) onClose();
       }}
     >
       <div

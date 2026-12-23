@@ -12,6 +12,13 @@ import type {
   StockAlertStatus,
   MembershipStatus,
   AuditOutcome,
+  ReturnStatus,
+  ReturnKind,
+  TicketStatus,
+  MessageStatus,
+  DisputeStatus,
+  AttentionSeverity,
+  InvoiceStatus,
 } from '@/api/types';
 import { auditActionLabel, auditActionTone, statusTone } from '@/lib/audit';
 
@@ -178,6 +185,100 @@ const STOCK_ALERT_TONE: Record<StockAlertStatus, Tone> = {
 
 export function StockAlertStatusPill({ status }: { status: StockAlertStatus }) {
   return <Pill tone={STOCK_ALERT_TONE[status]}>{status}</Pill>;
+}
+
+// ---------- Order lifecycle pills (COMMERCE_API.md) ----------
+// Plain strings in, with a neutral fallback: a server that adds a state must not
+// blank a screen.
+function plain(status: string): string {
+  return status.replace(/_/g, ' ');
+}
+
+const REFUND_TONE: Record<string, Tone> = {
+  pending: 'warning',
+  processed: 'success',
+  failed: 'danger',
+};
+
+export function RefundStatusPill({ status }: { status: string }) {
+  return <Pill tone={REFUND_TONE[status] ?? 'neutral'}>{plain(status)}</Pill>;
+}
+
+const RETURN_TONE: Record<ReturnStatus, Tone> = {
+  requested: 'warning',
+  approved: 'info',
+  received: 'info',
+  refunded: 'success',
+  replaced: 'success',
+  rejected: 'danger',
+  cancelled: 'neutral',
+};
+
+export function ReturnStatusPill({ status }: { status: string }) {
+  return <Pill tone={RETURN_TONE[status as ReturnStatus] ?? 'neutral'}>{plain(status)}</Pill>;
+}
+
+const RETURN_KIND_TONE: Record<ReturnKind, Tone> = { return: 'info', replacement: 'brand' };
+
+export function ReturnKindPill({ kind }: { kind: string }) {
+  return <Pill tone={RETURN_KIND_TONE[kind as ReturnKind] ?? 'neutral'}>{plain(kind)}</Pill>;
+}
+
+const TICKET_TONE: Record<TicketStatus, Tone> = {
+  open: 'warning',
+  awaiting_customer: 'info',
+  resolved: 'success',
+  closed: 'neutral',
+};
+
+export function TicketStatusPill({ status }: { status: string }) {
+  return <Pill tone={TICKET_TONE[status as TicketStatus] ?? 'neutral'}>{plain(status)}</Pill>;
+}
+
+const MESSAGE_TONE: Record<MessageStatus, Tone> = {
+  pending: 'warning',
+  sending: 'info',
+  sent: 'success',
+  failed: 'danger',
+  skipped: 'neutral',
+};
+
+export function MessageStatusPill({ status }: { status: string }) {
+  return <Pill tone={MESSAGE_TONE[status as MessageStatus] ?? 'neutral'}>{plain(status)}</Pill>;
+}
+
+const DISPUTE_TONE: Record<DisputeStatus, Tone> = {
+  open: 'danger',
+  under_review: 'warning',
+  action_required: 'danger',
+  won: 'success',
+  lost: 'danger',
+  closed: 'neutral',
+};
+
+export function DisputeStatusPill({ status }: { status: string }) {
+  return <Pill tone={DISPUTE_TONE[status as DisputeStatus] ?? 'neutral'}>{plain(status)}</Pill>;
+}
+
+const SEVERITY_TONE: Record<AttentionSeverity, Tone> = {
+  high: 'danger',
+  medium: 'warning',
+  low: 'neutral',
+};
+
+export function SeverityPill({ severity }: { severity: string }) {
+  return <Pill tone={SEVERITY_TONE[severity as AttentionSeverity] ?? 'neutral'}>{severity}</Pill>;
+}
+
+const INVOICE_TONE: Record<InvoiceStatus, Tone> = {
+  issued: 'success',
+  blocked: 'danger',
+  none: 'neutral',
+};
+
+export function InvoiceStatePill({ status }: { status: string }) {
+  const label = status === 'none' ? 'not issued' : status;
+  return <Pill tone={INVOICE_TONE[status as InvoiceStatus] ?? 'neutral'}>{label}</Pill>;
 }
 
 // ---------- Organikaly Club membership pills (MEMBERSHIP_CONTRACT §1) ----------
