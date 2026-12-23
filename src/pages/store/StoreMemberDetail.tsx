@@ -15,8 +15,12 @@ import {
   PaymentStatusPill,
   StoreOrderStatusPill,
 } from '@/components/ui/StatusPill';
+import { ConfirmDialog, Notice } from '@/components/store/ConfirmDialog';
+import { RefundStatusPill } from '@/components/ui/StatusPill';
 import { formatPaise, num, dateShort, dateTime } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import { useActionRunner } from '@/lib/useActionRunner';
+import { membershipRefundState } from '@/lib/membershipRefund';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/auth/AuthContext';
 import type { CoinLedgerEntry, StoreOrderAdmin } from '@/api/types';
@@ -49,6 +53,10 @@ export function StoreMemberDetailPage() {
   });
 
   const [extendOpen, setExtendOpen] = useState(false);
+  const [revokeOpen, setRevokeOpen] = useState(false);
+  const [refundOpen, setRefundOpen] = useState(false);
+  const [refundReason, setRefundReason] = useState('');
+  const runner = useActionRunner(() => void membership.refetch());
   const [days, setDays] = useState('365');
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [delta, setDelta] = useState('');
@@ -73,6 +81,7 @@ export function StoreMemberDetailPage() {
     mutationFn: () => storeApi.memberships.revoke(id),
     onSuccess: () => {
       toast.success('Membership revoked');
+      setRevokeOpen(false);
       invalidate();
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -117,6 +126,8 @@ export function StoreMemberDetailPage() {
     return <ErrorState message={errorMessage(membership.error)} onRetry={() => membership.refetch()} />;
 
   const m = membership.data;
+  const refund = membershipRefundState(m);
+  const who = m.customer?.email ? `${m.customer?.name ?? 'the member'} (${m.customer.email})` : m.customer?.name ?? 'the member';
   const isLive = m.status === 'active' || m.status === 'pending';
   const walletBalance = wallet.data?.balance_coins ?? m.wallet_balance_coins ?? 0;
   const ledger = wallet.data?.ledger ?? [];
@@ -170,13 +181,7 @@ export function StoreMemberDetailPage() {
                     <Button variant="secondary" disabled={extend.isPending} onClick={() => setExtendOpen(true)}>
                       Extend
                     </Button>
-                    <Button
-                      variant="danger"
-                      disabled={revoke.isPending}
-                      onClick={() => {
-                        if (confirm('Revoke this membership? It moves to cancelled.')) revoke.mutate();
-                      }}
-                    >
+                    <Button variant="danger" disabled={revoke.isPending} onClick={() => setRevokeOpen(true)}>
                       Revoke
                     </Button>
                   </>
@@ -188,11 +193,35 @@ export function StoreMemberDetailPage() {
                 <Button variant="secondary" disabled={!customerId} onClick={() => setAdjustOpen(true)}>
                   Adjust coins
                 </Button>
+                {refund.canRefund && (
+                  <Button
+                    variant="secondary"
+                    disabled={runner.isBusy}
+                    onClick={() => {
+                      runner.clearError();
+                      setRefundOpen(true);
+                    }}
+                  >
+                    {refund.pending ? 'Resume refund' : 'Refund payment'}
+                  </Button>
+                )}
               </>
             )}
           </div>
         }
       />
+
+      {m.needs_reconciliation && (
+        <Notice tone="danger" className="mb-3">
+          <span className="font-semibold">This membership payment needs review.</span> {m.reconciliation_reason ?? 'Check the payment in Razorpay.'}
+        </Notice>
+      )}
+      {refund.pending && (
+        <Notice className="mb-3">
+          A refund of {formatPaise(refund.pending.amount_paise ?? 0)} is waiting for Razorpay. The membership is cancelled and its
+          bonus coins taken back only once Razorpay confirms it. "Resume refund" is safe to press: it cannot refund twice.
+        </Notice>
+      )}
 
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
@@ -228,7 +257,25 @@ export function StoreMemberDetailPage() {
             <Row label="Payment" value={m.payment_status ? <PaymentStatusPill status={m.payment_status} /> : '—'} />
             <Row label="Razorpay order" value={m.razorpay_order_id ? <span className="tnum text-xs">{m.razorpay_order_id}</span> : '—'} />
             <Row label="Joined" value={dateShort(m.created_at)} />
+            {(m.refund_total_paise ?? 0) > 0 && <Row label="Refunded" value={formatPaise(m.refund_total_paise ?? 0)} />}
           </dl>
+          {(m.refund_requests?.length ?? 0) > 0 && (
+            <div className="mt-3 border-t border-line pt-3">
+              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-faint">Refund requests</div>
+              <ul className="space-y-1.5 text-sm">
+                {m.refund_requests?.map((r, i) => (
+                  <li key={`${r.at}-${i}`} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                      <RefundStatusPill status={r.status ?? 'pending'} />
+                      <span className="text-xs text-ink-faint">{r.at ? dateTime(r.at) : ''}</span>
+                    </span>
+                    <span className="tnum font-medium">{formatPaise(r.amount_paise ?? 0)}</span>
+                    {r.reason && <span className="w-full break-words text-xs text-ink-muted">Reason: {r.reason}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Card>
 
         <Card className="xl:col-span-2" pad={false}>
@@ -270,6 +317,74 @@ export function StoreMemberDetailPage() {
           emptyHint="This member has not placed any orders yet."
         />
       </Card>
+
+      <ConfirmDialog
+        open={revokeOpen}
+        title="Revoke this membership"
+        confirmLabel="Revoke membership"
+        danger
+        onClose={() => setRevokeOpen(false)}
+        onConfirm={() => revoke.mutate()}
+        busy={revoke.isPending}
+        facts={[
+          { label: 'Member', value: who },
+          { label: 'Plan', value: m.plan_name },
+        ]}
+      >
+        <p>The membership moves to cancelled and the benefits stop.</p>
+        <Notice>
+          Revoking does <span className="font-semibold">not</span> refund the {formatPaise(m.price_paise)} the member paid. To pay
+          them back, use "Refund payment" instead: it cancels the membership too, once Razorpay confirms.
+        </Notice>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={refundOpen}
+        title={refund.pending ? 'Resume the membership refund' : 'Refund the membership payment'}
+        confirmLabel={`${refund.pending ? 'Resume refund of' : 'Refund'} ${formatPaise(refund.amountPaise)}`}
+        danger
+        onClose={() => setRefundOpen(false)}
+        onConfirm={() =>
+          void runner.run('refund', () => storeApi.memberships.refund(id, refundReason.trim()), {
+            inline: true,
+            checkFirst: true,
+            success: `Refund of ${formatPaise(refund.amountPaise)} started with Razorpay.`,
+            onSuccess: () => {
+              setRefundOpen(false);
+              setRefundReason('');
+              invalidate();
+              void qc.invalidateQueries({ queryKey: ['store', 'attention'] });
+            },
+          })
+        }
+        busy={runner.isBusy}
+        error={runner.error}
+        facts={[
+          { label: 'Member', value: who },
+          { label: 'Plan', value: m.plan_name },
+          { label: 'Refund amount', value: <span className="text-base font-semibold">{formatPaise(refund.amountPaise)}</span> },
+        ]}
+      >
+        <p>
+          Razorpay sends the money back to the member's original payment method. It cannot be taken back. Asking twice cannot
+          refund twice.
+        </p>
+        <p>
+          The membership is cancelled, and its welcome and bonus coins taken back, only once Razorpay confirms the refund. Until
+          then it stays as it is.
+        </p>
+        {!refund.pending && (
+          <label className="block">
+            <span className="label">Reason (optional)</span>
+            <textarea
+              className="input h-16 py-2"
+              maxLength={300}
+              value={refundReason}
+              onChange={(e) => setRefundReason(e.target.value)}
+            />
+          </label>
+        )}
+      </ConfirmDialog>
 
       <Modal
         open={extendOpen}

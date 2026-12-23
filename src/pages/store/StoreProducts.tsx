@@ -90,6 +90,20 @@ export function StoreProductsPage() {
         </div>
       ),
     },
+    {
+      key: 'tax',
+      header: 'GST',
+      render: (p) =>
+        p.tax_ready === undefined ? (
+          <span className="text-ink-faint">—</span>
+        ) : p.tax_ready ? (
+          <Pill tone="success">ready</Pill>
+        ) : (
+          <span title="HSN code and GST rate are needed before an order with this product can be invoiced">
+            <Pill tone="warning">needs HSN / rate</Pill>
+          </span>
+        ),
+    },
     { key: 'status', header: 'Status', render: (p) => <StoreProductStatusPill status={p.status} /> },
   ];
 

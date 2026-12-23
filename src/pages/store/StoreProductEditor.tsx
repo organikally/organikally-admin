@@ -6,10 +6,11 @@ import { storeApi } from '@/api/storeClient';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button, Card, CardHeader, ErrorState, Field, LoadingState, Spinner } from '@/components/ui/primitives';
 import { MediaField } from '@/components/ui/MediaField';
-import { StoreProductStatusPill } from '@/components/ui/StatusPill';
+import { Pill, StoreProductStatusPill } from '@/components/ui/StatusPill';
 import { formatPaise, num } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { useToast } from '@/components/ui/Toast';
+import { checkGstRate, checkHsn } from '@/lib/tax';
 import type { StoreProductAdmin, StoreProductInput } from '@/api/types';
 
 interface ProductDraft {
@@ -29,6 +30,8 @@ interface ProductDraft {
   images: string[];
   max_qty_per_order: string;
   low_stock_threshold: string;
+  hsn: string;
+  gst_rate: string;
 }
 
 const EMPTY: ProductDraft = {
@@ -48,6 +51,8 @@ const EMPTY: ProductDraft = {
   images: [],
   max_qty_per_order: '',
   low_stock_threshold: '',
+  hsn: '',
+  gst_rate: '',
 };
 
 function toDraft(p: StoreProductAdmin): ProductDraft {
@@ -73,6 +78,8 @@ function toDraft(p: StoreProductAdmin): ProductDraft {
     images: p.images ?? [],
     max_qty_per_order: p.max_qty_per_order != null ? String(p.max_qty_per_order) : '',
     low_stock_threshold: p.low_stock_threshold != null ? String(p.low_stock_threshold) : '',
+    hsn: p.hsn ?? '',
+    gst_rate: p.gst_rate_percent != null ? String(p.gst_rate_percent) : '',
   };
 }
 
@@ -94,6 +101,9 @@ function toInput(d: ProductDraft): StoreProductInput {
     gtin: d.gtin.trim() || undefined,
     max_qty_per_order: d.max_qty_per_order === '' ? null : Number(d.max_qty_per_order),
     low_stock_threshold: d.low_stock_threshold === '' ? null : Number(d.low_stock_threshold),
+    // Blank clears the field. Nothing is ever filled in for the person.
+    hsn: checkHsn(d.hsn).value,
+    gst_rate_percent: checkGstRate(d.gst_rate).value,
   };
 }
 
@@ -167,7 +177,16 @@ export function StoreProductEditorPage() {
     return <ErrorState message={errorMessage(product.error)} onRetry={() => product.refetch()} />;
 
   const p = product.data;
-  const valid = draft.sku_id.trim() && draft.name.trim() && draft.category.trim() && draft.price !== '' && Number(draft.price) >= 0;
+  const hsnCheck = checkHsn(draft.hsn);
+  const rateCheck = checkGstRate(draft.gst_rate);
+  const valid =
+    draft.sku_id.trim() &&
+    draft.name.trim() &&
+    draft.category.trim() &&
+    draft.price !== '' &&
+    Number(draft.price) >= 0 &&
+    hsnCheck.ok &&
+    rateCheck.ok;
 
   return (
     <div>
@@ -215,6 +234,10 @@ export function StoreProductEditorPage() {
           <Meta label="Reserved" value={num(p.qty_reserved ?? 0)} />
           <Meta label="Sellable" value={num(p.sellable_qty ?? 0)} />
           <Meta label="List price" value={formatPaise(p.price_paise)} />
+          <span className="flex items-center gap-2">
+            <span className="text-ink-faint">GST invoice</span>
+            {p.tax_ready ? <Pill tone="success">ready</Pill> : <Pill tone="warning">needs HSN and GST rate</Pill>}
+          </span>
         </div>
       )}
 
@@ -302,6 +325,38 @@ export function StoreProductEditorPage() {
                   onChange={(e) => patch('low_stock_threshold', e.target.value)}
                 />
               </Field>
+            </div>
+          </Card>
+
+          {/* GST */}
+          <Card>
+            <CardHeader
+              title="Tax (GST)"
+              subtitle="Printed on the GST invoice. Nothing is filled in for you: an order containing a product without both cannot be invoiced."
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="HSN code" hint="4, 6 or 8 digits. Leave blank only if it is not decided yet.">
+                <input
+                  className={`input tnum ${hsnCheck.ok ? '' : 'border-danger'}`}
+                  inputMode="numeric"
+                  maxLength={8}
+                  value={draft.hsn}
+                  aria-invalid={!hsnCheck.ok}
+                  onChange={(e) => patch('hsn', e.target.value.replace(/[^\d]/g, ''))}
+                />
+              </Field>
+              <Field label="GST rate (%)" hint="0 to 40. Enter 0 for a genuinely nil-rated product; leave blank if not decided.">
+                <input
+                  className={`input tnum ${rateCheck.ok ? '' : 'border-danger'}`}
+                  inputMode="decimal"
+                  maxLength={5}
+                  value={draft.gst_rate}
+                  aria-invalid={!rateCheck.ok}
+                  onChange={(e) => patch('gst_rate', e.target.value)}
+                />
+              </Field>
+              {!hsnCheck.ok && <p className="col-span-2 -mt-1 text-xs text-danger">{hsnCheck.error}</p>}
+              {!rateCheck.ok && <p className="col-span-2 -mt-1 text-xs text-danger">{rateCheck.error}</p>}
             </div>
           </Card>
 

@@ -1,117 +1,195 @@
-import { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { storeApi } from '@/api/storeClient';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { Button, Card, CardHeader, ErrorState, Field, LoadingState } from '@/components/ui/primitives';
-import { paiseToInr, inrToPaise } from '@/lib/format';
+import { Button, Card, CardHeader, ErrorState, Field, LoadingState, Spinner } from '@/components/ui/primitives';
+import { ConfirmDialog, Notice } from '@/components/store/ConfirmDialog';
 import { errorMessage } from '@/lib/errors';
-import { useToast } from '@/components/ui/Toast';
+import { useActionRunner } from '@/lib/useActionRunner';
+import { buildSettingsPatch, isTestKey, riskyChanges, toSettingsForm } from '@/lib/storeSettings';
+import type { SettingsForm } from '@/lib/storeSettings';
 import type { ServiceabilityMode, StoreConfig } from '@/api/types';
 
 export function StoreSettingsPage() {
   const qc = useQueryClient();
-  const toast = useToast();
-  const query = useQuery({ queryKey: ['store', 'settings'], queryFn: storeApi.settings.get });
+  const query = useQuery({
+    queryKey: ['store', 'settings'],
+    queryFn: storeApi.settings.get,
+    // A refresh must never wipe what someone is typing.
+    refetchOnWindowFocus: false,
+    staleTime: 0,
+  });
   const whQuery = useQuery({
     queryKey: ['store', 'warehouses', 'for-settings'],
     queryFn: storeApi.warehouses,
     staleTime: 5 * 60_000,
   });
-  const [draft, setDraft] = useState<StoreConfig | null>(null);
+  const runner = useActionRunner(() => void query.refetch());
+
+  const [base, setBase] = useState<StoreConfig | null>(null);
+  const [form, setForm] = useState<SettingsForm | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const baseRef = useRef(base);
+  const formRef = useRef(form);
+  const touchedRef = useRef(touched);
+  baseRef.current = base;
+  formRef.current = form;
+  touchedRef.current = touched;
 
   useEffect(() => {
-    if (query.data) setDraft(structuredClone(query.data));
+    if (!query.data) return;
+    if (touchedRef.current) return; // keep what is being typed
+    setBase(query.data);
+    setForm(toSettingsForm(query.data));
   }, [query.data]);
 
-  const save = useMutation({
-    mutationFn: (body: StoreConfig) => storeApi.settings.update(body),
-    onSuccess: () => {
-      toast.success('Store settings saved');
-      qc.invalidateQueries({ queryKey: ['store', 'settings'] });
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
+  const result = base && form ? buildSettingsPatch(base, form) : null;
+  const dirty = !!result && Object.keys(result.patch).length > 0;
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
-  if (query.isLoading || !draft) return <LoadingState />;
-  if (query.isError) return <ErrorState message={errorMessage(query.error)} onRetry={() => query.refetch()} />;
+  if (query.isLoading) return <LoadingState />;
+  if (query.isError && !query.data) return <ErrorState message={errorMessage(query.error)} onRetry={() => query.refetch()} />;
+  if (!base || !form || !result) return <LoadingState />;
 
-  function update<K extends keyof StoreConfig>(key: K, value: StoreConfig[K]) {
-    setDraft((d) => (d ? { ...d, [key]: value } : d));
+  const { patch, errors } = result;
+  const hasErrors = Object.keys(errors).length > 0;
+  const risky = riskyChanges(base, patch, form);
+
+  function update<K extends keyof SettingsForm>(key: K, value: SettingsForm[K]) {
+    setTouched(true);
+    setForm((f) => (f ? { ...f, [key]: value } : f));
   }
+
+  function save() {
+    void runner.run('save', () => storeApi.settings.update(patch), {
+      inline: true,
+      success: 'Store settings saved.',
+      onSuccess: (saved) => {
+        setConfirming(false);
+        setTouched(false);
+        qc.setQueryData(['store', 'settings'], saved);
+        setBase(saved);
+        setForm(toSettingsForm(saved));
+        void qc.invalidateQueries({ queryKey: ['store', 'business'] });
+      },
+    });
+  }
+
+  function onSaveClick() {
+    if (!dirty || hasErrors) return;
+    runner.clearError();
+    if (risky.length > 0) setConfirming(true);
+    else save();
+  }
+
+  const show = (k: keyof SettingsForm) => (touched && errors[k] ? errors[k] : undefined);
 
   return (
     <div>
       <PageHeader
-        title="Store Settings"
-        description="Shipping, pincode serviceability, fulfillment warehouse and store-wide config. Changes are audited."
+        title="Store settings"
+        description="Shipping, serviceability, the payment and return windows, and the fulfillment warehouse. Changes are audited. The seller's legal details are under Business details."
         actions={
-          <Button disabled={save.isPending} onClick={() => save.mutate(draft)}>
+          <Button disabled={!dirty || hasErrors || runner.isBusy} onClick={onSaveClick}>
+            {runner.isBusy && <Spinner className="text-ink" />}
             Save changes
           </Button>
         }
       />
 
+      {query.isError && (
+        <Notice tone="danger" className="mb-3">
+          The latest refresh failed. What you see may be out of date.
+        </Notice>
+      )}
+      {runner.error && !confirming && (
+        <Notice tone="danger" className="mb-3">
+          {runner.error}
+        </Notice>
+      )}
+      {dirty && !hasErrors && <Notice className="mb-3">You have unsaved changes.</Notice>}
+      {hasErrors && touched && (
+        <Notice tone="danger" className="mb-3">
+          Fix the highlighted boxes to save.
+        </Notice>
+      )}
+
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        {/* Store status */}
         <Card>
-          <CardHeader title="Store status" subtitle="Global kill switch honoured by checkout + cart writes" />
-          <label className="flex items-center justify-between text-sm">
+          <CardHeader title="Store status" subtitle="The kill switch checkout and the cart obey" />
+          <label className="flex items-center justify-between gap-3 text-sm">
             <span>
               Store enabled
-              <span className="ml-1 text-xs text-ink-faint">(off = checkout returns 503)</span>
+              <span className="ml-1 text-xs text-ink-faint">(off: checkout is refused)</span>
             </span>
-            <input type="checkbox" checked={draft.store_enabled} onChange={(e) => update('store_enabled', e.target.checked)} />
+            <input type="checkbox" checked={form.store_enabled} onChange={(e) => update('store_enabled', e.target.checked)} />
           </label>
           <div className="mt-3 grid grid-cols-2 gap-3">
-            <Field label="Currency">
-              <input className="input" value={draft.currency} onChange={(e) => update('currency', e.target.value)} />
+            <Field label="Currency" hint="Fixed.">
+              <input className="input" value={base.currency} readOnly disabled />
             </Field>
-            <Field label="Order code prefix">
-              <input className="input" value={draft.order_prefix} onChange={(e) => update('order_prefix', e.target.value)} />
+            <Field label="Order code prefix" hint="Fixed.">
+              <input className="input" value={base.order_prefix} readOnly disabled />
             </Field>
-            <Field label="Payment TTL (min)" hint="Reservation window before the sweeper cancels">
-              <input className="input" type="number" min={1} value={draft.payment_ttl_min} onChange={(e) => update('payment_ttl_min', Number(e.target.value))} />
-            </Field>
-            <Field label="Low-stock threshold" hint="Sellable ≤ this shows the low-stock badge">
-              <input className="input" type="number" min={0} value={draft.low_stock_threshold} onChange={(e) => update('low_stock_threshold', Number(e.target.value))} />
-            </Field>
+            <NumberField
+              label="Payment window (minutes)"
+              hint="How long an unpaid order holds its stock before it is cancelled."
+              value={form.payment_ttl_min}
+              error={show('payment_ttl_min')}
+              onChange={(v) => update('payment_ttl_min', v)}
+            />
+            <NumberField
+              label="Return window (hours)"
+              hint="How long after delivery a customer can ask to return (1 to 720)."
+              value={form.return_window_hours}
+              error={show('return_window_hours')}
+              disabled={base.return_window_hours === undefined}
+              onChange={(v) => update('return_window_hours', v)}
+            />
+            <NumberField
+              label="Low-stock threshold"
+              hint="At or below this, a product shows the low-stock badge."
+              value={form.low_stock_threshold}
+              error={show('low_stock_threshold')}
+              onChange={(v) => update('low_stock_threshold', v)}
+            />
           </div>
         </Card>
 
-        {/* Shipping */}
         <Card>
-          <CardHeader title="Shipping" subtitle="Flat fee + free-shipping threshold (entered in INR, stored in paise)" />
+          <CardHeader title="Shipping" subtitle="Entered in rupees, saved in paise" />
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Flat shipping fee (₹)">
-              <input
-                className="input"
-                type="number"
-                min={0}
-                step="0.01"
-                value={paiseToInr(draft.flat_fee_paise)}
-                onChange={(e) => update('flat_fee_paise', inrToPaise(Number(e.target.value)))}
-              />
-            </Field>
-            <Field label="Free-shipping threshold (₹)" hint="Post-coupon subtotal ≥ this → free">
-              <input
-                className="input"
-                type="number"
-                min={0}
-                step="0.01"
-                value={paiseToInr(draft.free_shipping_threshold_paise)}
-                onChange={(e) => update('free_shipping_threshold_paise', inrToPaise(Number(e.target.value)))}
-              />
-            </Field>
+            <NumberField
+              label="Flat shipping fee (₹)"
+              value={form.flat_fee}
+              decimal
+              error={show('flat_fee')}
+              onChange={(v) => update('flat_fee', v)}
+            />
+            <NumberField
+              label="Free-shipping threshold (₹)"
+              hint="Subtotal after coupons at or above this ships free. 0 means never free."
+              value={form.free_threshold}
+              decimal
+              error={show('free_threshold')}
+              onChange={(v) => update('free_threshold', v)}
+            />
           </div>
         </Card>
 
-        {/* Fulfillment */}
         <Card>
-          <CardHeader title="Fulfillment" subtitle="Inventory source for live store stock" />
-          <Field label="Fulfillment warehouse" hint="Store reservations/decrements hit this warehouse's inventory rows.">
+          <CardHeader title="Fulfillment" subtitle="Where store stock comes from" />
+          <Field label="Fulfillment warehouse" hint="Store reservations and decrements use this warehouse's inventory.">
             <select
-              className="input"
-              value={draft.fulfillment_warehouse_id}
+              className={`input ${show('fulfillment_warehouse_id') ? 'border-danger' : ''}`}
+              value={form.fulfillment_warehouse_id}
               onChange={(e) => update('fulfillment_warehouse_id', e.target.value)}
               disabled={whQuery.isLoading}
             >
@@ -121,69 +199,138 @@ export function StoreSettingsPage() {
                   {w.name} ({w.code})
                 </option>
               ))}
+              {/* Keep the saved value visible even when the list did not load. */}
+              {form.fulfillment_warehouse_id && !(whQuery.data?.items ?? []).some((w) => w.id === form.fulfillment_warehouse_id) && !whQuery.isLoading && (
+                <option value={form.fulfillment_warehouse_id}>Current warehouse (name not available)</option>
+              )}
             </select>
           </Field>
+          {whQuery.isError && (
+            <p className="mt-1 text-xs text-danger">
+              The warehouse list did not load ({errorMessage(whQuery.error)}).{' '}
+              <button className="underline" onClick={() => whQuery.refetch()}>
+                Retry
+              </button>
+            </p>
+          )}
         </Card>
 
-        {/* Support + payments */}
         <Card>
-          <CardHeader title="Support & payments" />
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Support email">
-              <input className="input" value={draft.support_email} onChange={(e) => update('support_email', e.target.value)} />
-            </Field>
-            <Field label="Support phone">
-              <input className="input" value={draft.support_phone ?? ''} onChange={(e) => update('support_phone', e.target.value)} />
-            </Field>
-            <div className="col-span-2">
-              <Field label="Razorpay key id" hint="Public key surfaced to the storefront via /store/config">
-                <input className="input tnum" value={draft.razorpay_key_id ?? ''} onChange={(e) => update('razorpay_key_id', e.target.value)} placeholder="rzp_live_…" />
-              </Field>
-            </div>
-          </div>
+          <CardHeader title="Payments" />
+          <Field
+            label="Razorpay key id"
+            hint="The public key checkout hands to Razorpay. It looks like rzp_live_… The secret key is never entered here."
+          >
+            <input
+              className={`input tnum ${show('razorpay_key_id') ? 'border-danger' : ''}`}
+              value={form.razorpay_key_id}
+              onChange={(e) => update('razorpay_key_id', e.target.value)}
+              placeholder="rzp_live_…"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </Field>
+          {show('razorpay_key_id') && <p className="mt-1 text-xs text-danger">{errors.razorpay_key_id}</p>}
+          {isTestKey(form.razorpay_key_id) && (
+            <Notice className="mt-2">A test key (rzp_test_…) only works for test payments. The server refuses it on the live store.</Notice>
+          )}
+          <p className="mt-3 text-xs text-ink-faint">
+            Support phone and email are in{' '}
+            <Link to="/store/business" className="font-medium text-gold-ink underline">
+              Business details
+            </Link>
+            .
+          </p>
         </Card>
 
-        {/* Serviceability */}
         <Card className="xl:col-span-2">
-          <CardHeader title="Pincode serviceability" subtitle="Block checkout for non-serviceable pincodes" />
+          <CardHeader title="Pincode serviceability" subtitle="Which delivery pincodes may check out" />
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <Field label="Mode">
-              <select className="input" value={draft.serviceability_mode} onChange={(e) => update('serviceability_mode', e.target.value as ServiceabilityMode)}>
+              <select className="input" value={form.serviceability_mode} onChange={(e) => update('serviceability_mode', e.target.value as ServiceabilityMode)}>
                 <option value="all">All India (no block)</option>
                 <option value="list">Exact pincode list</option>
                 <option value="prefix">Pincode prefixes</option>
               </select>
             </Field>
-            <Field label="Serviceable pincodes" hint="One per line or comma-separated (mode = list)">
+            <Field label="Serviceable pincodes" hint="One per line or separated by commas. Used when the mode is the exact list.">
               <textarea
-                className="input h-28 py-2 tnum"
-                value={(draft.serviceable_pincodes ?? []).join('\n')}
-                onChange={(e) => update('serviceable_pincodes', splitList(e.target.value))}
-                placeholder="110001&#10;110002"
+                className={`input h-28 py-2 tnum ${show('pincodes') ? 'border-danger' : ''}`}
+                value={form.pincodes}
+                onChange={(e) => update('pincodes', e.target.value)}
+                placeholder={'110001\n110002'}
               />
             </Field>
-            <Field label="Serviceable prefixes" hint="One per line or comma-separated (mode = prefix)">
+            <Field label="Serviceable prefixes" hint="One per line or separated by commas. Used when the mode is prefixes.">
               <textarea
-                className="input h-28 py-2 tnum"
-                value={(draft.serviceable_pincode_prefixes ?? []).join('\n')}
-                onChange={(e) => update('serviceable_pincode_prefixes', splitList(e.target.value))}
-                placeholder="110&#10;201"
+                className={`input h-28 py-2 tnum ${show('prefixes') ? 'border-danger' : ''}`}
+                value={form.prefixes}
+                onChange={(e) => update('prefixes', e.target.value)}
+                placeholder={'110\n201'}
               />
             </Field>
           </div>
-          <p className="mt-2 text-xs text-ink-faint">
-            <span className="tnum">{draft.serviceable_pincodes?.length ?? 0}</span> exact pincodes ·{' '}
-            <span className="tnum">{draft.serviceable_pincode_prefixes?.length ?? 0}</span> prefixes configured.
-          </p>
+          {show('pincodes') && <p className="mt-1 text-xs text-danger">{errors.pincodes}</p>}
+          {show('prefixes') && <p className="mt-1 text-xs text-danger">{errors.prefixes}</p>}
         </Card>
       </div>
+
+      <ConfirmDialog
+        open={confirming}
+        title="Confirm these changes"
+        confirmLabel="Save anyway"
+        danger
+        onClose={() => {
+          setConfirming(false);
+          runner.clearError();
+        }}
+        onConfirm={save}
+        busy={runner.isBusy}
+        error={runner.error}
+        acknowledge="I understand this affects every customer straight away."
+      >
+        <ul className="space-y-2">
+          {risky.map((r) => (
+            <li key={r.title}>
+              <span className="font-semibold text-ink">{r.title}.</span> {r.text}
+            </li>
+          ))}
+        </ul>
+      </ConfirmDialog>
     </div>
   );
 }
 
-function splitList(raw: string): string[] {
-  return raw
-    .split(/[\n,]/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+function NumberField({
+  label,
+  hint,
+  value,
+  error,
+  decimal,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  error?: string;
+  decimal?: boolean;
+  disabled?: boolean;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div>
+      <Field label={label} hint={error ? undefined : hint}>
+        <input
+          className={`input tnum ${error ? 'border-danger' : ''}`}
+          inputMode={decimal ? 'decimal' : 'numeric'}
+          value={value}
+          disabled={disabled}
+          aria-invalid={!!error}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </Field>
+      {error && <p className="mt-1 text-[11px] text-danger">{error}</p>}
+    </div>
+  );
 }
