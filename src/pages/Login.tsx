@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
+import { SESSION_EXPIRED_KEY } from '@/auth/sessionFlag';
 import { Wordmark } from '@/components/ui/Logo';
 import { Button, Field, Spinner } from '@/components/ui/primitives';
 import { errorMessage } from '@/lib/errors';
@@ -8,10 +9,21 @@ import { errorMessage } from '@/lib/errors';
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => {
+    try {
+      if (sessionStorage.getItem(SESSION_EXPIRED_KEY)) {
+        sessionStorage.removeItem(SESSION_EXPIRED_KEY);
+        return 'Your session expired. Sign in again to carry on where you were. A half-written ticket reply is kept.';
+      }
+    } catch {
+      /* ignore */
+    }
+    return null;
+  });
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -21,7 +33,11 @@ export function LoginPage() {
       await login(email.trim(), password);
       // Land on the index; the workspace-aware redirect picks the first
       // accessible workspace for the role (store-only → /store/dashboard).
-      navigate('/', { replace: true });
+      // After a session expiry the guard sent us here from a page: go back to it.
+      const from = (location.state as { from?: unknown } | null)?.from;
+      navigate(typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && from !== '/login' ? from : '/', {
+        replace: true,
+      });
     } catch (err) {
       setError(errorMessage(err));
     } finally {

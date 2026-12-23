@@ -4,6 +4,7 @@ import { auth } from '@/api/client';
 import { getToken, setToken, setUnauthorizedHandler } from '@/api/http';
 import type { Capability } from './rbac';
 import { can } from './rbac';
+import { SESSION_EXPIRED_KEY } from './sessionFlag';
 import type { User } from '@/api/types';
 
 interface AuthState {
@@ -30,6 +31,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Force logout on any 401 from the API layer.
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      // Only a signed-in person whose token stopped working has "expired"; a
+      // wrong password on the login form is not that.
+      if (getToken()) {
+        try {
+          sessionStorage.setItem(SESSION_EXPIRED_KEY, '1');
+        } catch {
+          /* storage blocked: the login page just will not explain */
+        }
+      }
       setToken(null);
       setUser(null);
     });

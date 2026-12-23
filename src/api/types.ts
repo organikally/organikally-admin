@@ -70,7 +70,11 @@ export interface Paginated<T> {
 }
 
 export interface ApiError {
-  detail: string | { loc: (string | number)[]; msg: string; type: string }[];
+  detail:
+    | string
+    | { loc: (string | number)[]; msg: string; type: string }[]
+    // The one structured 422: PATCH /admin/store/settings/business.
+    | { message?: string; errors?: Record<string, string> };
 }
 
 interface BaseDoc {
@@ -649,6 +653,11 @@ export interface StoreProductAdmin extends BaseDoc {
   canonical_path?: string | null;
   gtin?: string | null;
   brand: string;
+  // GST (COMMERCE_API 2.8). Nothing is defaulted: blank means not filled in.
+  hsn?: string | null;
+  gst_rate_bps?: number | null;
+  gst_rate_percent?: number | null;
+  tax_ready?: boolean;
   review_source?: string | null;
   rating_avg?: number | null;
   rating_count?: number | null;
@@ -685,6 +694,10 @@ export interface StoreProductInput {
   seo_description?: string;
   canonical_path?: string;
   gtin?: string;
+  /** 4, 6 or 8 digits. `null` clears it. */
+  hsn?: string | null;
+  /** 0 to 40, up to two decimals. `0` is a real rate; `null` clears it. */
+  gst_rate_percent?: number | null;
 }
 
 export interface StoreProductFlagsInput {
@@ -788,6 +801,17 @@ export interface StoreLineItem {
   line_total?: number;
 }
 
+// What the courier last told us (COMMERCE_API 4.7). `null` = wording we do not recognise.
+export type CourierStage =
+  | 'picked_up'
+  | 'in_transit'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'undelivered'
+  | 'rto'
+  | 'cancelled'
+  | null;
+
 export interface Shipment {
   status: ShipmentStatus;
   courier?: string | null;
@@ -797,13 +821,67 @@ export interface Shipment {
   shipped_at?: string | null;
   delivered_at?: string | null;
   returned_at?: string | null;
+  tracking_status?: string | null;
+  tracking_stage?: CourierStage;
+  last_tracking_at?: string | null;
 }
+
+export type RefundStatus = 'pending' | 'processed' | 'failed';
+export type RefundKind = 'admin' | 'cancel' | 'return' | 'auto' | 'dashboard' | 'stray';
 
 export interface RefundEvent {
   refund_id: string;
   amount_paise: number;
-  status: string;
+  // A string, not only the union: the server may add states and the screen must still render.
+  status: RefundStatus | (string & Record<never, never>);
+  kind?: RefundKind | (string & Record<never, never>);
+  reason?: string | null;
+  error?: string | null;
+  /** Razorpay's answer was lost; repeating the same refund resumes it. */
+  unconfirmed?: boolean;
   at: string;
+}
+
+export interface StrayRefund {
+  refund_id: string;
+  payment_id?: string | null;
+  amount_paise: number;
+  status: string;
+  reason?: string | null;
+}
+
+export interface TrackingEvent {
+  status: string;
+  stage: CourierStage;
+  at: string;
+  location?: string | null;
+}
+
+/** One line of the customer-facing feed (status, courier scan, or money). */
+export interface OrderEvent {
+  kind: 'status' | 'tracking' | 'refund';
+  status: string | null;
+  at: string;
+  title: string;
+  detail?: string | null;
+}
+
+export type InvoiceStatus = 'issued' | 'blocked' | 'none';
+
+export interface InvoiceState {
+  status: InvoiceStatus;
+  number: string | null;
+  issued_at: string | null;
+  credit_notes: number;
+}
+
+/** Something that stops a GST invoice (COMMERCE_API 2.8). `product_id` is sent by the server on product blockers. */
+export interface InvoiceBlocker {
+  kind: 'settings' | 'product' | 'order' | (string & Record<never, never>);
+  field: string;
+  label: string;
+  problem?: string | null;
+  product_id?: string | null;
 }
 
 export interface StoreStatusEntry {
@@ -839,6 +917,21 @@ export interface StoreOrderView {
   shipping_address: Address;
   shipment: Shipment;
   refund_total_paise: number;
+  // Added by the order-lifecycle release. Optional so a screen still renders
+  // against a server that has not been updated yet.
+  is_member_order?: boolean;
+  member_discount_paise?: number;
+  coin_discount_paise?: number;
+  coins_redeemed?: number;
+  coins_earned?: number;
+  refund_pending_paise?: number;
+  cancel_requested?: boolean;
+  events?: OrderEvent[];
+  can_cancel?: boolean;
+  can_pay?: boolean;
+  is_replacement?: boolean;
+  has_invoice?: boolean;
+  invoice_number?: string | null;
   created_at: string;
   paid_at?: string | null;
 }
@@ -861,6 +954,28 @@ export interface StoreOrderAdmin extends StoreOrderView {
   payment_expires_at?: string | null;
   notes?: string | null;
   payment_events: StorePaymentEventRef[];
+  cancel_reason?: string | null;
+  dispute_open?: boolean;
+  dispute_lost_paise?: number;
+  payment_attempts?: number;
+  payment_failure_reason?: string | null;
+  coins_returned?: number;
+  coins_clawed_back?: number;
+  coins_unrecovered?: number;
+  stray_refunds?: StrayRefund[];
+  customer_cancelled?: boolean;
+  repay_count?: number;
+  replacement_of_return_id?: string | null;
+  replacement_of_order_id?: string | null;
+  return_shipping_refunded?: boolean;
+  courier_provider?: string | null;
+  tracking_events?: TrackingEvent[];
+  invoice?: InvoiceState;
+  invoice_blockers?: InvoiceBlocker[];
+  /** Only on GET /orders/{id}. */
+  returns?: StoreReturnAdmin[];
+  /** Only on GET /orders/{id}: the last 50 customer messages for this order. */
+  messages?: StoreMessageRow[];
 }
 
 // ---------- coupons (§4.4) ----------
@@ -949,9 +1064,64 @@ export interface StoreConfig {
   support_phone?: string | null;
   order_prefix: string;
   payment_ttl_min: number;
+  return_window_hours?: number;
+  /** Seller details for GST invoices (COMMERCE_API 2.8). */
+  business?: BusinessSettings;
 }
 
-export type StoreConfigInput = Partial<Omit<StoreConfig, 'id'>>;
+// The server reads only these fields from a settings PATCH; `currency` and
+// `order_prefix` are shown but cannot be changed from here.
+export interface StoreConfigInput {
+  store_enabled?: boolean;
+  fulfillment_warehouse_id?: string;
+  flat_fee_paise?: number;
+  free_shipping_threshold_paise?: number;
+  serviceability_mode?: ServiceabilityMode;
+  serviceable_pincodes?: string[];
+  serviceable_pincode_prefixes?: string[];
+  low_stock_threshold?: number;
+  razorpay_key_id?: string | null;
+  support_email?: string | null;
+  support_phone?: string | null;
+  payment_ttl_min?: number;
+  return_window_hours?: number;
+}
+
+export interface BusinessProblem {
+  kind: string;
+  field: string;
+  label: string;
+  problem?: string | null;
+}
+
+export const BUSINESS_FIELDS = [
+  'legal_name',
+  'trade_name',
+  'address_line1',
+  'address_line2',
+  'city',
+  'pincode',
+  'state_code',
+  'gstin',
+  'fssai',
+  'grievance_name',
+  'grievance_designation',
+  'grievance_email',
+  'grievance_phone',
+  'invoice_prefix',
+  'support_phone',
+  'support_email',
+] as const;
+export type BusinessField = (typeof BUSINESS_FIELDS)[number];
+
+export type BusinessValues = Record<BusinessField, string | null>;
+
+export interface BusinessSettings extends BusinessValues {
+  state_name: string | null;
+  invoice_ready: boolean;
+  invoice_missing: BusinessProblem[];
+  website_missing: BusinessProblem[];
+}
 
 // ---------- stock alerts (§4.7, §6.9 StockAlertAdmin) ----------
 export interface StockAlertAdmin {
@@ -1050,8 +1220,20 @@ export interface MembershipAdmin {
   razorpay_order_id?: string | null;
   razorpay_payment_id?: string | null;
   wallet_balance_coins: number;
+  refund_total_paise?: number;
+  refund_pending_paise?: number;
+  refund_requests?: MembershipRefundRequest[];
+  needs_reconciliation?: boolean;
+  reconciliation_reason?: string | null;
   created_at: string;
   updated_at?: string;
+}
+
+export interface MembershipRefundRequest {
+  amount_paise: number | null;
+  status: string | null;
+  at: string | null;
+  reason?: string | null;
 }
 
 // ---------- coin wallet + ledger (§2.3 / §2.4, §7 WalletView) ----------
@@ -1246,4 +1428,403 @@ export interface LearnTrackSummary {
   blurb: string;
   video_count: number;
   total_duration_sec: number;
+}
+
+// ============================================================================
+// Order lifecycle (COMMERCE_API.md): returns, support, feedback, attention
+// queue, disputes, reconciliation, invoices, customer message log.
+// Money is integer paise on every field below.
+// ============================================================================
+
+// ---------- returns and replacements (2.2) ----------
+export type ReturnKind = 'return' | 'replacement';
+export type ReturnReason = 'damaged' | 'leaking' | 'wrong_item' | 'expired' | 'defective';
+export type ReturnStatus =
+  | 'requested'
+  | 'approved'
+  | 'rejected'
+  | 'received'
+  | 'refunded'
+  | 'replaced'
+  | 'cancelled';
+
+export interface ReturnLine {
+  sku_id: string;
+  store_product_id?: string;
+  name: string;
+  qty: number;
+  unit_price_paise: number;
+  /** Units reserved for a refund (pending or processed). */
+  refunded_qty: number;
+  replaced_qty: number;
+}
+
+export interface ReturnRefundRecord {
+  idem_key: string;
+  amount_paise: number;
+  status: RefundStatus | (string & Record<never, never>);
+  shipping_paise: number;
+  lines: { idx: number; qty: number }[];
+  by?: string | null;
+  at: string;
+}
+
+export interface ReturnHistoryEntry {
+  status: string;
+  at: string;
+  by?: string | null;
+  note?: string | null;
+}
+
+export interface ReturnOrderSummary {
+  id: string;
+  code: string;
+  customer_name?: string | null;
+  customer_email?: string | null;
+  total_paise: number;
+  shipping_fee_paise: number;
+  refund_total_paise: number;
+  refund_pending_paise: number;
+  payment_status: PaymentStatus;
+  dispute_open: boolean;
+}
+
+export interface ReturnRefundPreviewLine {
+  sku_id: string;
+  name: string;
+  remaining_qty: number;
+  refund_if_all_remaining_paise: number;
+  refund_per_unit_paise: number;
+}
+
+export interface StoreReturnAdmin {
+  id: string;
+  code: string;
+  order_id: string;
+  order_code: string;
+  kind: ReturnKind;
+  reason: ReturnReason | (string & Record<never, never>);
+  note?: string | null;
+  status: ReturnStatus;
+  lines: ReturnLine[];
+  photo_count: number;
+  /** Signed links that stop working after 5 minutes. Empty on list responses. */
+  photo_urls: string[];
+  rejection_reason?: string | null;
+  refunded_paise: number;
+  refund_pending_paise: number;
+  replacement_order_code?: string | null;
+  pickup_courier?: string | null;
+  pickup_awb?: string | null;
+  timeline: { status: string; at: string }[];
+  created_at: string;
+  updated_at: string;
+  // staff-only
+  customer_id?: string;
+  admin_note?: string | null;
+  received_at?: string | null;
+  restock?: boolean;
+  restocked_lines?: unknown;
+  replacement_order_id?: string | null;
+  refunds?: ReturnRefundRecord[];
+  history?: ReturnHistoryEntry[];
+  // single-return endpoints only
+  order?: ReturnOrderSummary;
+  refund_preview?: ReturnRefundPreviewLine[];
+}
+
+export interface ReturnListQuery {
+  status?: ReturnStatus;
+  kind?: ReturnKind;
+  reason?: ReturnReason;
+  q?: string;
+  page?: number;
+  page_size?: number;
+  [k: string]: string | number | boolean | undefined;
+}
+
+// ---------- support tickets and delivery feedback (2.3) ----------
+export type TicketStatus = 'open' | 'awaiting_customer' | 'resolved' | 'closed';
+export type TicketCategory =
+  | 'order'
+  | 'payment'
+  | 'delivery'
+  | 'product'
+  | 'return_refund'
+  | 'account'
+  | 'other';
+
+export interface TicketMessage {
+  id: string;
+  author: 'customer' | 'staff' | (string & Record<never, never>);
+  body: string;
+  at: string;
+  /** A staff-only note, never shown to or sent to the customer. */
+  internal?: boolean;
+  author_id?: string | null;
+  author_name?: string | null;
+}
+
+export interface TicketAdmin {
+  id: string;
+  code: string;
+  subject: string;
+  category: TicketCategory | (string & Record<never, never>);
+  order_code?: string | null;
+  status: TicketStatus;
+  customer_unread: boolean;
+  message_count: number;
+  messages?: TicketMessage[];
+  last_message?: { author: string; at: string; preview: string } | null;
+  created_at: string;
+  updated_at: string;
+  resolved_at?: string | null;
+  customer_id?: string;
+  customer_email?: string | null;
+  customer_name?: string | null;
+  order_id?: string | null;
+  assigned_to?: string | null;
+  last_customer_message_at?: string | null;
+  last_staff_message_at?: string | null;
+}
+
+export interface TicketListQuery {
+  status?: TicketStatus;
+  category?: TicketCategory;
+  assigned_to?: string;
+  q?: string;
+  page?: number;
+  page_size?: number;
+  [k: string]: string | number | boolean | undefined;
+}
+
+export interface FeedbackAdmin {
+  id: string;
+  order_id: string;
+  order_code: string;
+  rating: number;
+  comment?: string | null;
+  created_at: string;
+  customer_id?: string;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+}
+
+export interface FeedbackStats {
+  count: number;
+  average: number | null;
+  distribution: Record<'1' | '2' | '3' | '4' | '5', number>;
+}
+
+// ---------- needs-attention queue (2.4) ----------
+export type AttentionSeverity = 'high' | 'medium' | 'low';
+export type AttentionKind =
+  | 'refund_failed'
+  | 'order_flagged'
+  | 'invoice_blocked'
+  | 'refund_stuck'
+  | 'dispute'
+  | 'message_failed'
+  | 'message_stuck'
+  | 'webhook_stuck'
+  | 'return_waiting'
+  | 'return_open_long'
+  | 'replacement_stuck'
+  | 'ticket_waiting'
+  | 'low_feedback'
+  | 'shipment_delayed'
+  | 'membership_flagged'
+  | 'courier_unmatched';
+
+export interface AttentionItem {
+  // A string, not only the union: a newer server may add kinds.
+  kind: AttentionKind | (string & Record<never, never>);
+  severity: AttentionSeverity;
+  title: string;
+  detail?: string | null;
+  entity_type: string;
+  entity_id: string;
+  code?: string | null;
+  since?: string | null;
+  action?: string | null;
+  // webhook_stuck
+  can_replay?: boolean;
+  attempts?: number;
+  // dispute
+  store_order_id?: string | null;
+  // message_failed
+  channel?: string | null;
+  recipient?: string | null;
+}
+
+export interface AttentionResponse {
+  total: number;
+  counts: Record<string, number>;
+  items: AttentionItem[];
+}
+
+export interface ReplayResult {
+  event_id: string;
+  event_type: string;
+  processing_state: string;
+  error?: string | null;
+  store_order_id?: string | null;
+}
+
+export interface CourierStatus {
+  provider: string;
+  shiprocket_selected: boolean;
+  shiprocket_configured: boolean;
+  tracking_webhook_token_set: boolean;
+}
+
+// ---------- disputes and reconciliation (2.5) ----------
+export type DisputeStatus =
+  | 'open'
+  | 'under_review'
+  | 'action_required'
+  | 'won'
+  | 'lost'
+  | 'closed';
+
+export interface DisputeAdmin {
+  id: string;
+  dispute_id: string;
+  payment_id?: string | null;
+  store_order_id?: string | null;
+  membership_id?: string | null;
+  amount_paise: number;
+  currency: string;
+  status: DisputeStatus | (string & Record<never, never>);
+  phase?: string | null;
+  reason_code?: string | null;
+  respond_by?: string | null;
+  created_at: string;
+  updated_at: string;
+  history: { event: string; status: string; at: string }[];
+}
+
+export interface ReconciliationSummary {
+  orders_needing_review: number;
+  events_in_error: number;
+  events_unmatched: number;
+}
+
+export interface ReconciliationRun {
+  ok: boolean;
+  stats: Record<string, number | Record<string, number>>;
+}
+
+// ---------- GST invoices and credit notes (2.8) ----------
+export type DocumentKind = 'invoice' | 'credit_note';
+
+export interface StoreDocument {
+  id: string;
+  kind: DocumentKind;
+  number: string;
+  order_id: string;
+  order_code: string;
+  issued_at: string;
+  total_paise: number;
+  taxable_paise: number;
+  tax_paise: number;
+  ref_invoice_number?: string | null;
+  reason?: string | null;
+  /** Signed link; only present when asked for. Expires in about 10 minutes. */
+  url?: string;
+  expires_at?: string;
+}
+
+export interface OrderDocuments {
+  invoice: InvoiceState;
+  blockers: InvoiceBlocker[];
+  documents: StoreDocument[];
+}
+
+export interface InvoiceIssued extends StoreDocument {
+  status: 'issued' | 'exists';
+}
+
+export interface IssuePendingResult {
+  issued: number;
+  blocked: number;
+  skipped: number;
+  busy: number;
+  errors: number;
+  examined: number;
+}
+
+export interface InvoiceReadiness {
+  ready: boolean;
+  settings_missing: BusinessProblem[];
+  products_missing: { product_id: string; name: string; missing: ('hsn' | 'gst_rate' | (string & Record<never, never>))[] }[];
+  orders_waiting_for_invoice: number;
+}
+
+export interface InvoiceListQuery {
+  kind?: DocumentKind;
+  fy?: string;
+  q?: string;
+  page?: number;
+  page_size?: number;
+  [k: string]: string | number | boolean | undefined;
+}
+
+// ---------- customer message log (2.7) ----------
+export type MessageStatus = 'pending' | 'sending' | 'sent' | 'failed' | 'skipped';
+export type MessageChannel = 'email' | 'push' | 'sms' | 'whatsapp';
+
+export interface StoreMessageRow {
+  id: string;
+  event: string;
+  channel: MessageChannel | (string & Record<never, never>);
+  status: MessageStatus | (string & Record<never, never>);
+  recipient?: string | null;
+  order_code?: string | null;
+  entity_type?: string | null;
+  entity_id?: string | null;
+  customer_id?: string | null;
+  subject?: string | null;
+  attempts: number;
+  last_error?: string | null;
+  skip_reason?: string | null;
+  provider?: string | null;
+  provider_id?: string | null;
+  next_attempt_at?: string | null;
+  expires_at?: string | null;
+  sent_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  resend_count: number;
+  can_resend: boolean;
+}
+
+export interface StoreMessageFull extends StoreMessageRow {
+  html?: string | null;
+  text?: string | null;
+  title?: string | null;
+  body?: string | null;
+  data?: Record<string, unknown> | null;
+  vars?: unknown;
+  resent_by?: string | null;
+}
+
+export interface MessageStats {
+  since: string;
+  by_status: Record<string, number>;
+  by_channel: Record<string, Record<string, number>>;
+  oldest_pending_at: string | null;
+  providers: { email: string; push: string };
+  channels_enabled: { email: boolean; push: boolean; sms: boolean; whatsapp: boolean };
+}
+
+export interface MessageListQuery {
+  status?: MessageStatus;
+  channel?: MessageChannel;
+  event?: string;
+  order_code?: string;
+  q?: string;
+  page?: number;
+  page_size?: number;
+  [k: string]: string | number | boolean | undefined;
 }

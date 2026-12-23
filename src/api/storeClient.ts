@@ -3,6 +3,32 @@
 // helpers + Paginated<T> envelope as the Field-Sales client (§7.4).
 import { request, newIdempotencyKey } from './http';
 import type {
+  AttentionItem,
+  AttentionResponse,
+  AttentionSeverity,
+  BusinessSettings,
+  CourierStatus,
+  DisputeAdmin,
+  FeedbackAdmin,
+  FeedbackStats,
+  InvoiceIssued,
+  InvoiceListQuery,
+  InvoiceReadiness,
+  IssuePendingResult,
+  MessageListQuery,
+  MessageStats,
+  OrderDocuments,
+  ReconciliationRun,
+  ReconciliationSummary,
+  ReplayResult,
+  ReturnListQuery,
+  StoreDocument,
+  StoreMessageFull,
+  StoreMessageRow,
+  StoreReturnAdmin,
+  TicketAdmin,
+  TicketListQuery,
+  TicketStatus,
   Coupon,
   CouponInput,
   CustomerAdmin,
@@ -172,18 +198,163 @@ export const storeOrders = {
       body: { reason },
       idempotencyKey: newIdempotencyKey(),
     }),
-  refund: (id: string, body: { amount_paise?: number; reason: string }) =>
+  // `refundKey` goes out as X-Refund-Idempotency (COMMERCE_API 0). A repeat with
+  // the same key returns the first refund instead of making a second one. Leave
+  // it out to resume a refund whose answer was lost: the server finds it itself.
+  refund: (
+    id: string,
+    body: { amount_paise?: number; reason?: string },
+    refundKey?: string,
+  ) =>
     request<StoreOrderAdmin>(`${P}/orders/${id}/refund`, {
       method: 'POST',
       body,
-      idempotencyKey: newIdempotencyKey(),
+      headers: refundKey ? { 'X-Refund-Idempotency': refundKey } : undefined,
+      timeoutMs: 60_000,
     }),
   markReturned: (id: string, restock: boolean) =>
     request<StoreOrderAdmin>(`${P}/orders/${id}/mark-returned`, {
       method: 'POST',
       body: { restock },
-      idempotencyKey: newIdempotencyKey(),
     }),
+  bookCourier: (id: string, weight_grams: number) =>
+    request<StoreOrderAdmin>(`${P}/orders/${id}/book-courier`, {
+      method: 'POST',
+      body: { weight_grams },
+      timeoutMs: 60_000,
+    }),
+  resolveReconciliation: (id: string, note?: string) =>
+    request<StoreOrderAdmin>(`${P}/orders/${id}/resolve-reconciliation`, {
+      method: 'POST',
+      body: { note: note || undefined },
+    }),
+  documents: (id: string) => request<OrderDocuments>(`${P}/orders/${id}/documents`),
+  issueInvoice: (id: string, place_of_supply_state_code?: string) =>
+    request<InvoiceIssued>(`${P}/orders/${id}/invoice`, {
+      method: 'POST',
+      body: place_of_supply_state_code ? { place_of_supply_state_code } : {},
+      timeoutMs: 60_000,
+    }),
+};
+
+// ---------- Returns and replacements (store_orders_manage, COMMERCE_API 2.2) ----------
+export interface ReturnRefundBody {
+  lines?: { sku_id: string; qty: number }[];
+  include_shipping?: boolean;
+  reason?: string;
+}
+
+export const storeReturns = {
+  list: (q?: ReturnListQuery) =>
+    request<Paginated<StoreReturnAdmin>>(`${P}/returns`, { query: q }),
+  get: (id: string) => request<StoreReturnAdmin>(`${P}/returns/${id}`),
+  approve: (
+    id: string,
+    body: { note?: string; pickup_courier?: string; pickup_awb?: string },
+  ) => request<StoreReturnAdmin>(`${P}/returns/${id}/approve`, { method: 'POST', body }),
+  reject: (id: string, reason: string) =>
+    request<StoreReturnAdmin>(`${P}/returns/${id}/reject`, { method: 'POST', body: { reason } }),
+  received: (id: string, body: { restock: boolean; note?: string }) =>
+    request<StoreReturnAdmin>(`${P}/returns/${id}/received`, { method: 'POST', body }),
+  refund: (id: string, body: ReturnRefundBody, refundKey?: string) =>
+    request<StoreReturnAdmin>(`${P}/returns/${id}/refund`, {
+      method: 'POST',
+      body,
+      headers: refundKey ? { 'X-Refund-Idempotency': refundKey } : undefined,
+      timeoutMs: 60_000,
+    }),
+  replace: (id: string, note?: string) =>
+    request<StoreReturnAdmin>(`${P}/returns/${id}/replace`, {
+      method: 'POST',
+      body: { note: note || undefined },
+      timeoutMs: 60_000,
+    }),
+};
+
+// ---------- Support tickets and delivery feedback (COMMERCE_API 2.3) ----------
+export const storeTickets = {
+  list: (q?: TicketListQuery) => request<Paginated<TicketAdmin>>(`${P}/tickets`, { query: q }),
+  get: (id: string) => request<TicketAdmin>(`${P}/tickets/${id}`),
+  reply: (id: string, body: { body: string; internal?: boolean; status?: TicketStatus }) =>
+    request<TicketAdmin>(`${P}/tickets/${id}/reply`, { method: 'POST', body }),
+  setStatus: (id: string, status: TicketStatus) =>
+    request<TicketAdmin>(`${P}/tickets/${id}/status`, { method: 'POST', body: { status } }),
+  assign: (id: string, user_id: string | null) =>
+    request<TicketAdmin>(`${P}/tickets/${id}/assign`, { method: 'POST', body: { user_id } }),
+};
+
+export const storeFeedback = {
+  list: (q?: {
+    rating?: number;
+    max_rating?: number;
+    reviewed?: boolean;
+    page?: number;
+    page_size?: number;
+  }) => request<Paginated<FeedbackAdmin>>(`${P}/feedback`, { query: q }),
+  stats: () => request<FeedbackStats>(`${P}/feedback/stats`),
+  review: (id: string) =>
+    request<FeedbackAdmin>(`${P}/feedback/${id}/review`, { method: 'POST' }),
+};
+
+// ---------- Needs-attention queue, courier (COMMERCE_API 2.4) ----------
+export const storeAttention = {
+  list: (q?: { severity?: AttentionSeverity; kind?: string }) =>
+    request<AttentionResponse>(`${P}/attention`, { query: q }),
+  replay: (eventId: string, force = false) =>
+    request<ReplayResult>(`${P}/attention/events/${encodeURIComponent(eventId)}/replay`, {
+      method: 'POST',
+      query: { force: force ? true : undefined },
+      timeoutMs: 60_000,
+    }),
+  courier: () => request<CourierStatus>(`${P}/courier`),
+};
+export type { AttentionItem };
+
+// ---------- Disputes and reconciliation (COMMERCE_API 2.5) ----------
+export const storeDisputes = {
+  list: (q?: { status?: string; page?: number; page_size?: number }) =>
+    request<Paginated<DisputeAdmin>>(`${P}/disputes`, { query: q }),
+};
+
+export const storeReconciliation = {
+  summary: () => request<ReconciliationSummary>(`${P}/reconciliation/summary`),
+  // Asks Razorpay about every stuck order, refund and event: can take a while.
+  run: () =>
+    request<ReconciliationRun>(`${P}/reconciliation/run`, { method: 'POST', timeoutMs: 180_000 }),
+};
+
+// ---------- GST invoices and credit notes (COMMERCE_API 2.8) ----------
+export const storeInvoices = {
+  list: (q?: InvoiceListQuery) => request<Paginated<StoreDocument>>(`${P}/invoices`, { query: q }),
+  readiness: () => request<InvoiceReadiness>(`${P}/invoices/readiness`),
+  // Uses today's date and the next number: late for goods that already left.
+  issuePending: (limit: number) =>
+    request<IssuePendingResult>(`${P}/invoices/issue-pending`, {
+      method: 'POST',
+      query: { limit },
+      timeoutMs: 180_000,
+    }),
+  link: (docId: string) => request<StoreDocument>(`${P}/invoices/${docId}/link`),
+};
+
+// ---------- Customer message log (COMMERCE_API 2.7) ----------
+export const storeMessages = {
+  list: (q?: MessageListQuery) =>
+    request<Paginated<StoreMessageRow>>(`${P}/messages`, { query: q }),
+  get: (id: string) => request<StoreMessageFull>(`${P}/messages/${id}`),
+  stats: () => request<MessageStats>(`${P}/messages/stats`),
+  // Tries once straight away, so it can take a few seconds.
+  resend: (id: string) =>
+    request<StoreMessageFull>(`${P}/messages/${id}/resend`, { method: 'POST', timeoutMs: 60_000 }),
+};
+
+// ---------- Business (seller) details (store_settings_manage, COMMERCE_API 2.8) ----------
+export const storeBusiness = {
+  get: () => request<BusinessSettings>(`${P}/settings/business`),
+  // Only the changed fields. "" or null clears one. An invalid field answers
+  // 422 {detail: {message, errors: {field: sentence}}} and nothing is saved.
+  update: (body: Record<string, string | null>) =>
+    request<BusinessSettings>(`${P}/settings/business`, { method: 'PATCH', body }),
 };
 
 // ---------- Coupons (store_coupons_manage, §6.3) ----------
@@ -295,6 +466,14 @@ export const storeMemberships = {
       method: 'POST',
       idempotencyKey: newIdempotencyKey(),
     }),
+  // Refunds the whole membership payment through Razorpay. The server resumes a
+  // pending refund when asked again, so a repeat can never refund twice.
+  refund: (id: string, reason?: string) =>
+    request<MembershipAdmin>(`${P}/memberships/${id}/refund`, {
+      method: 'POST',
+      body: { reason: reason || undefined },
+      timeoutMs: 60_000,
+    }),
   extend: (id: string, days: number) =>
     request<MembershipAdmin>(`${P}/memberships/${id}/extend`, {
       method: 'POST',
@@ -371,6 +550,15 @@ export const storeApi = {
   recipes: storeRecipes,
   reviews: storeReviews,
   orders: storeOrders,
+  returns: storeReturns,
+  tickets: storeTickets,
+  feedback: storeFeedback,
+  attention: storeAttention,
+  disputes: storeDisputes,
+  reconciliation: storeReconciliation,
+  invoices: storeInvoices,
+  messages: storeMessages,
+  business: storeBusiness,
   coupons: storeCoupons,
   customers: storeCustomers,
   promotions: storePromotions,

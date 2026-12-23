@@ -192,6 +192,16 @@ export function hasStoreAccess(role: Role | undefined): boolean {
  */
 export function defaultWorkspacePath(role: Role | undefined): string {
   if (hasFieldAccess(role)) return '/dashboard';
-  if (hasStoreAccess(role)) return '/store/dashboard';
+  if (hasStoreAccess(role)) return storeHomePath(role);
   return '/dashboard';
+}
+
+/**
+ * The first screen of the Store workspace: the needs-attention queue for anyone
+ * who can act on it (orders capability), else the store dashboard.
+ */
+export function storeHomePath(role: Role | undefined): string {
+  if (can(role, 'store_orders_manage')) return '/store/attention';
+  if (can(role, 'store_analytics_view')) return '/store/dashboard';
+  return '/store/dashboard';
 }

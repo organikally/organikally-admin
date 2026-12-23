@@ -1,13 +1,181 @@
-import { HttpError } from '@/api/http';
+import { HttpError } from '@/api/httpError';
 
+// Server messages that are only an HTTP reason phrase, not a sentence a person
+// can act on. They are replaced by the status-based wording below.
+const GENERIC_DETAILS = new Set([
+  'not found',
+  'forbidden',
+  'unauthorized',
+  'not authenticated',
+  'internal server error',
+  'bad gateway',
+  'service unavailable',
+  'gateway timeout',
+  'method not allowed',
+  'bad request',
+  'request failed',
+  'conflict',
+  'unprocessable entity',
+  'too many requests',
+  'payload too large',
+  'unsupported media type',
+]);
+
+const FIELD_LABELS: Record<string, string> = {
+  amount_paise: 'Amount',
+  reason: 'Reason',
+  note: 'Note',
+  body: 'Message',
+  courier: 'Courier',
+  awb: 'AWB',
+  tracking_url: 'Tracking link',
+  weight_grams: 'Weight',
+  restock: 'Restock',
+  lines: 'Items',
+  qty: 'Quantity',
+  sku_id: 'Item',
+  hsn: 'HSN code',
+  gst_rate_percent: 'GST rate',
+  status: 'Status',
+  user_id: 'Assignee',
+  limit: 'Limit',
+  pickup_courier: 'Pickup courier',
+  pickup_awb: 'Pickup AWB',
+  return_window_hours: 'Return window',
+  razorpay_key_id: 'Razorpay key',
+  support_email: 'Support email',
+  support_phone: 'Support phone',
+  payment_ttl_min: 'Payment window',
+  flat_fee_paise: 'Flat shipping fee',
+  free_shipping_threshold_paise: 'Free-shipping threshold',
+  low_stock_threshold: 'Low-stock threshold',
+  place_of_supply_state_code: 'State code',
+  // seller details (PATCH /settings/business)
+  legal_name: 'Legal name',
+  trade_name: 'Trade name',
+  address_line1: 'Address line 1',
+  address_line2: 'Address line 2',
+  city: 'City',
+  pincode: 'Pincode',
+  state_code: 'State code',
+  gstin: 'GSTIN',
+  fssai: 'FSSAI licence',
+  invoice_prefix: 'Invoice prefix',
+  grievance_name: 'Grievance officer name',
+  grievance_designation: 'Grievance officer designation',
+  grievance_email: 'Grievance officer email',
+  grievance_phone: 'Grievance officer phone',
+};
+
+export function fieldLabel(field: string): string {
+  const known = FIELD_LABELS[field];
+  if (known) return known;
+  const spaced = field.replace(/[_-]+/g, ' ').trim();
+  return spaced ? spaced[0].toUpperCase() + spaced.slice(1) : '';
+}
+
+/** A plain sentence for an HTTP status that came with no usable message. */
+export function statusMessage(status: number): string {
+  switch (status) {
+    case 0:
+      return 'We could not reach the server. Check your internet connection and try again.';
+    case 400:
+      return 'The server did not accept that request.';
+    case 401:
+      return 'Your session has expired. Please sign in again.';
+    case 403:
+      return 'Your role is not allowed to do this.';
+    case 404:
+      return 'That item no longer exists, or you cannot see it.';
+    case 409:
+      return 'That is not possible in the current state. The item may have changed.';
+    case 413:
+      return 'That file is too large.';
+    case 415:
+      return 'That file type is not accepted.';
+    case 422:
+      return 'Some of the details are not valid.';
+    case 429:
+      return 'Too many requests. Wait a moment and try again.';
+    default:
+      if (status >= 500) return 'The server had a problem. Try again in a moment.';
+      return 'The request failed. Try again.';
+  }
+}
+
+function isGeneric(detail: string): boolean {
+  return GENERIC_DETAILS.has(detail.trim().toLowerCase());
+}
+
+interface ValidationItem {
+  loc?: (string | number)[];
+  msg?: string;
+}
+
+function validationLine(d: ValidationItem): string {
+  const last = d.loc?.length ? String(d.loc[d.loc.length - 1]) : '';
+  const label = last && last !== 'body' ? fieldLabel(last) : '';
+  const msg = d.msg ?? 'is not valid';
+  return label ? `${label}: ${msg}` : msg;
+}
+
+/** Per-field messages from the one structured 422 (`PATCH /settings/business`). */
+export function fieldErrors(e: unknown): Record<string, string> {
+  if (!(e instanceof HttpError)) return {};
+  const d = e.detail;
+  if (d && typeof d === 'object' && !Array.isArray(d)) {
+    const errs = (d as { errors?: unknown }).errors;
+    if (errs && typeof errs === 'object') {
+      const out: Record<string, string> = {};
+      for (const [k, v] of Object.entries(errs as Record<string, unknown>)) {
+        if (typeof v === 'string') out[k] = v;
+      }
+      return out;
+    }
+  }
+  return {};
+}
+
+/** The sentence to show a person. Never a bare status code or reason phrase. */
 export function errorMessage(e: unknown): string {
   if (e instanceof HttpError) {
-    if (typeof e.detail === 'string') return e.detail;
-    if (Array.isArray(e.detail)) {
-      return e.detail.map((d) => `${d.loc?.slice(-1)?.[0] ?? ''} ${d.msg}`.trim()).join('; ');
+    if (e.kind === 'timeout') return 'The server took too long to answer. Try again in a moment.';
+    if (e.status === 0) return statusMessage(0);
+    const d = e.detail;
+    if (typeof d === 'string') {
+      return d.trim() && !isGeneric(d) ? d : statusMessage(e.status);
     }
-    return e.message;
+    if (Array.isArray(d)) {
+      const lines = (d as ValidationItem[]).map(validationLine).filter(Boolean);
+      return lines.length ? lines.join('; ') : statusMessage(e.status);
+    }
+    if (d && typeof d === 'object') {
+      const obj = d as { message?: unknown; errors?: unknown };
+      const fields = fieldErrors(e);
+      const list = Object.entries(fields).map(([k, v]) => `${fieldLabel(k)}: ${v}`);
+      const head = typeof obj.message === 'string' ? obj.message : statusMessage(e.status);
+      return list.length ? `${head}. ${list.join('; ')}` : head;
+    }
+    return statusMessage(e.status);
   }
-  if (e instanceof Error) return e.message;
-  return 'Unexpected error';
+  if (e instanceof Error) {
+    // A thrown validation message from our own code is already a sentence.
+    return e.message || 'Something unexpected went wrong.';
+  }
+  return 'Something unexpected went wrong.';
+}
+
+/** The server refused because the record changed since the page loaded. */
+export function isConflict(e: unknown): boolean {
+  return e instanceof HttpError && e.status === 409;
+}
+
+/** No answer arrived (offline, dropped, too slow), or the server itself failed:
+ *  an action may or may not have happened. */
+export function isUnknownOutcome(e: unknown): boolean {
+  return e instanceof HttpError && (e.status === 0 || e.status >= 500);
+}
+
+export function isUnauthorized(e: unknown): boolean {
+  return e instanceof HttpError && e.status === 401;
 }
