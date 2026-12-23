@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { storeApi } from '@/api/storeClient';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card } from '@/components/ui/primitives';
+import { Notice } from '@/components/store/ConfirmDialog';
+import { hasFailedRefund, unconfirmedRefund } from '@/lib/storeOrderLifecycle';
+import { dateRangeError } from '@/lib/dates';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
 import { FilterBar, SearchInput, Select } from '@/components/ui/Filters';
@@ -39,14 +42,17 @@ const PAYMENT_STATUSES: PaymentStatus[] = [
 
 export function StoreOrdersPage() {
   const navigate = useNavigate();
-  const [q, setQ] = useState('');
-  const [status, setStatus] = useState('');
-  const [paymentStatus, setPaymentStatus] = useState('');
+  // Filters can be set from the address (a link from reconciliation or an alert).
+  const [params] = useSearchParams();
+  const [q, setQ] = useState(params.get('q') ?? '');
+  const [status, setStatus] = useState(params.get('status') ?? '');
+  const [paymentStatus, setPaymentStatus] = useState(params.get('payment_status') ?? '');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [reconOnly, setReconOnly] = useState(false);
+  const [reconOnly, setReconOnly] = useState(params.get('needs_reconciliation') === '1');
   const [page, setPage] = useState(1);
   const debouncedQ = useDebounced(q, 300);
+  const rangeError = dateRangeError(from, to);
 
   const query = useQuery({
     queryKey: ['store', 'orders', { q: debouncedQ, status, paymentStatus, from, to, reconOnly, page }],
@@ -61,6 +67,9 @@ export function StoreOrdersPage() {
         page,
         page_size: PAGE_SIZE,
       }),
+    // An inverted range is a typing slip: do not ask the server for it.
+    enabled: !rangeError,
+    placeholderData: (prev) => prev,
   });
 
   const columns: Column<StoreOrderAdmin>[] = [
@@ -69,13 +78,22 @@ export function StoreOrdersPage() {
       header: 'Order',
       render: (o) => (
         <div>
-          <div className="flex items-center gap-1.5 font-medium tnum">
+          <div className="flex flex-wrap items-center gap-1.5 font-medium tnum">
             {o.code}
             {o.needs_reconciliation && (
-              <span title="Needs reconciliation" className="text-danger">
+              <span title="Needs review" className="text-danger">
                 <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2} />
               </span>
             )}
+            {o.dispute_open && <Pill tone="danger">dispute</Pill>}
+            {o.cancel_requested && <Pill tone="warning">cancelling</Pill>}
+            {hasFailedRefund(o.refund_events) && <Pill tone="danger">refund failed</Pill>}
+            {unconfirmedRefund(o.refund_events) ? (
+              <Pill tone="warning">refund unconfirmed</Pill>
+            ) : (o.refund_pending_paise ?? 0) > 0 ? (
+              <Pill tone="warning">refund pending</Pill>
+            ) : null}
+            {o.is_replacement && <Pill tone="info">replacement</Pill>}
           </div>
           <div className="text-xs text-ink-faint">{dateShort(o.created_at)}</div>
         </div>
@@ -93,6 +111,16 @@ export function StoreOrdersPage() {
     },
     { key: 'items', header: 'Items', align: 'right', render: (o) => o.items?.length ?? 0 },
     { key: 'total', header: 'Total', align: 'right', render: (o) => formatPaise(o.total_paise) },
+    {
+      key: 'invoice',
+      header: 'Invoice',
+      render: (o) =>
+        o.invoice_number ? (
+          <span className="break-all text-xs tnum">{o.invoice_number}</span>
+        ) : (
+          <span className="text-ink-faint">—</span>
+        ),
+    },
     { key: 'payment', header: 'Payment', render: (o) => <PaymentStatusPill status={o.payment_status} /> },
     { key: 'status', header: 'Status', render: (o) => <StoreOrderStatusPill status={o.status} /> },
     {
@@ -126,22 +154,23 @@ export function StoreOrdersPage() {
               placeholder="Any payment"
             />
             <div className="flex items-center gap-1 text-xs text-ink-faint">
-              <input type="date" className="input w-auto" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} />
+              <input type="date" className="input w-auto" aria-label="From date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} />
               <span>to</span>
-              <input type="date" className="input w-auto" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} />
+              <input type="date" className="input w-auto" aria-label="To date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} />
             </div>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={reconOnly} onChange={(e) => { setReconOnly(e.target.checked); setPage(1); }} />
-              Needs reconciliation
+              Needs review
             </label>
           </FilterBar>
+          {rangeError && <Notice tone="danger">{rangeError}</Notice>}
         </div>
         <DataTable
           columns={columns}
           rows={query.data?.items ?? []}
           rowKey={(o) => o.id}
           loading={query.isLoading}
-          error={query.isError ? errorMessage(query.error) : null}
+          error={query.isError && !query.data ? errorMessage(query.error) : null}
           onRetry={() => query.refetch()}
           onRowClick={(o) => navigate(`/store/orders/${o.id}`)}
           emptyTitle="No orders match"

@@ -1,98 +1,161 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowLeft, Check, AlertTriangle, Package, Truck, PackageCheck, Ban, IndianRupee } from 'lucide-react';
-import { storeApi } from '@/api/storeClient';
-import { PageHeader } from '@/components/layout/PageHeader';
-import { Button, Card, CardHeader, ErrorState, Field, LoadingState } from '@/components/ui/primitives';
-import { Modal } from '@/components/ui/Modal';
 import {
-  Pill,
+  ArrowLeft,
+  Ban,
+  Check,
+  FileText,
+  IndianRupee,
+  Package,
+  PackageCheck,
+  RotateCw,
+  Truck,
+  Undo2,
+} from 'lucide-react';
+import { storeApi } from '@/api/storeClient';
+import { newIdempotencyKey } from '@/api/http';
+import { HttpError } from '@/api/httpError';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Button, Card, CardHeader, ErrorState, LoadingState } from '@/components/ui/primitives';
+import {
+  InvoiceStatePill,
+  MessageStatusPill,
   PaymentStatusPill,
+  Pill,
+  RefundStatusPill,
+  ReturnStatusPill,
   ShipmentStatusPill,
   StoreOrderStatusPill,
 } from '@/components/ui/StatusPill';
 import { DataTable } from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
-import { dateTime, formatPaise, inrToPaise } from '@/lib/format';
+import { Notice } from '@/components/store/ConfirmDialog';
+import { Timeline } from '@/components/store/Timeline';
+import type { TimelineItem } from '@/components/store/Timeline';
+import { DocumentButton } from '@/components/store/DocumentButton';
+import { MessageDetailModal } from '@/components/store/MessageDetailModal';
+import {
+  BookCourierDialog,
+  CancelDialog,
+  InvoiceDialog,
+  MarkReturnedDialog,
+  RefundDialog,
+  ResolveDialog,
+  ResumeRefundDialog,
+  ShipDialog,
+} from '@/components/store/OrderDialogs';
+import { dateTime, formatPaise } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
-import { useToast } from '@/components/ui/Toast';
+import { refundableBalance } from '@/lib/money';
+import { useActionRunner } from '@/lib/useActionRunner';
+import { createKeyHolder } from '@/lib/idempotency';
 import {
   STORE_ORDER_FLOW,
   availableStoreActions,
+  hasFailedRefund,
   isStoreTerminal,
-  STORE_ACTION_NOTE,
+  unconfirmedRefund,
 } from '@/lib/storeOrderLifecycle';
-import type { StoreLineItem, StoreOrderStatus } from '@/api/types';
+import { fixLinkFor, needsStateCode } from '@/lib/invoices';
+import { buildOrderTimeline } from '@/lib/orderTimeline';
+import { channelLabel } from '@/lib/messages';
+import { reasonLabel } from '@/lib/storeReturns';
+import { useAuth } from '@/auth/AuthContext';
+import type { StoreLineItem, StoreOrderAdmin, StoreOrderStatus } from '@/api/types';
+
+type Dialog = null | 'ship' | 'book' | 'cancel' | 'refund' | 'resume' | 'returned' | 'resolve' | 'invoice';
+
+const REFUND_KIND_LABEL: Record<string, string> = {
+  admin: 'Refund by staff',
+  cancel: 'Cancellation refund',
+  return: 'Return refund',
+  auto: 'Automatic refund of a late payment',
+  dashboard: 'Started in the Razorpay dashboard',
+  stray: 'Duplicate or wrong-amount payment',
+};
 
 export function StoreOrderDetailPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const toast = useToast();
+  const { can } = useAuth();
+  const canOrders = can('store_orders_manage');
 
-  const order = useQuery({ queryKey: ['store', 'order', id], queryFn: () => storeApi.orders.get(id) });
+  const order = useQuery({
+    queryKey: ['store', 'order', id],
+    queryFn: () => storeApi.orders.get(id),
+    // Webhooks and other staff change this order while the page is open.
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
+    staleTime: 0,
+  });
+  const docs = useQuery({
+    queryKey: ['store', 'order', id, 'documents'],
+    queryFn: () => storeApi.orders.documents(id),
+    enabled: order.isSuccess,
+    refetchOnWindowFocus: true,
+    staleTime: 0,
+  });
+  const courier = useQuery({
+    queryKey: ['store', 'courier'],
+    queryFn: storeApi.attention.courier,
+    enabled: canOrders,
+    staleTime: 5 * 60_000,
+  });
 
-  const [shipOpen, setShipOpen] = useState(false);
-  const [courier, setCourier] = useState('');
-  const [awb, setAwb] = useState('');
-  const [trackingUrl, setTrackingUrl] = useState('');
-  const [cancelOpen, setCancelOpen] = useState(false);
-  const [cancelReason, setCancelReason] = useState('');
-  const [refundOpen, setRefundOpen] = useState(false);
-  const [refundAmount, setRefundAmount] = useState('');
-  const [refundReason, setRefundReason] = useState('');
-  const [returnOpen, setReturnOpen] = useState(false);
-  const [restock, setRestock] = useState(true);
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [openMessage, setOpenMessage] = useState<string | null>(null);
+  const keys = useRef(createKeyHolder(newIdempotencyKey));
 
-  function invalidate() {
-    qc.invalidateQueries({ queryKey: ['store', 'order', id] });
-    qc.invalidateQueries({ queryKey: ['store', 'orders'] });
+  function reload() {
+    void order.refetch();
+    void docs.refetch();
+  }
+  const runner = useActionRunner(reload);
+
+  function close() {
+    setDialog(null);
+    runner.clearError();
+  }
+  /** Show the answer at once, then fetch the full record (the answer has no returns or messages). */
+  function done(next: StoreOrderAdmin) {
+    qc.setQueryData<StoreOrderAdmin>(['store', 'order', id], (old) =>
+      old
+        ? {
+            ...old,
+            ...next,
+            returns: old.returns,
+            messages: old.messages,
+            payment_events: next.payment_events?.length ? next.payment_events : old.payment_events,
+          }
+        : next,
+    );
+    void qc.invalidateQueries({ queryKey: ['store', 'order', id] });
+    void qc.invalidateQueries({ queryKey: ['store', 'orders'] });
+    void qc.invalidateQueries({ queryKey: ['store', 'attention'] });
+    void qc.invalidateQueries({ queryKey: ['store', 'invoices'] });
+    close();
   }
 
-  const pack = useMutation({
-    mutationFn: () => storeApi.orders.pack(id),
-    onSuccess: () => { toast.success('Marked packed'); invalidate(); },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  const ship = useMutation({
-    mutationFn: () => storeApi.orders.ship(id, { courier, awb, tracking_url: trackingUrl || undefined }),
-    onSuccess: () => { toast.success('Shipped — email sent'); setShipOpen(false); invalidate(); },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  const deliver = useMutation({
-    mutationFn: () => storeApi.orders.deliver(id),
-    onSuccess: () => { toast.success('Marked delivered'); invalidate(); },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  const cancel = useMutation({
-    mutationFn: () => storeApi.orders.cancel(id, cancelReason),
-    onSuccess: () => { toast.success('Order cancelled'); setCancelOpen(false); setCancelReason(''); invalidate(); },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  const refund = useMutation({
-    mutationFn: () =>
-      storeApi.orders.refund(id, {
-        amount_paise: refundAmount === '' ? undefined : inrToPaise(Number(refundAmount)),
-        reason: refundReason,
-      }),
-    onSuccess: () => { toast.success('Refund initiated — settles on webhook'); setRefundOpen(false); setRefundAmount(''); setRefundReason(''); invalidate(); },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  const markReturned = useMutation({
-    mutationFn: () => storeApi.orders.markReturned(id, restock),
-    onSuccess: () => { toast.success('Marked returned'); setReturnOpen(false); invalidate(); },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
+  const o = order.data;
+  const actions = useMemo(
+    () => (o ? availableStoreActions(o, { courierManual: !courier.data || courier.data.provider === 'manual' }) : null),
+    [o, courier.data],
+  );
+  const timeline = useMemo<TimelineItem[]>(() => (o ? buildOrderTimeline(o) : []), [o]);
 
   if (order.isLoading) return <LoadingState />;
-  if (order.isError || !order.data)
-    return <ErrorState message={errorMessage(order.error)} onRetry={() => order.refetch()} />;
+  if (order.isError && !o) return <ErrorState message={errorMessage(order.error)} onRetry={() => order.refetch()} />;
+  if (!o || !actions) return <LoadingState />;
 
-  const o = order.data;
-  const actions = availableStoreActions(o.status, o.payment_status, o.shipment?.status ?? 'pending');
-  const anyPending = pack.isPending || ship.isPending || deliver.isPending || cancel.isPending || refund.isPending || markReturned.isPending;
+  const pending = unconfirmedRefund(o.refund_events);
+  const left = refundableBalance(o);
+  const failed = hasFailedRefund(o.refund_events);
+  const blockers = docs.data?.blockers ?? o.invoice_blockers ?? [];
+  const invoice = docs.data?.invoice ?? o.invoice;
+  const cancelling = !!o.cancel_requested;
 
   const lineColumns: Column<StoreLineItem>[] = [
     {
@@ -100,9 +163,9 @@ export function StoreOrderDetailPage() {
       header: 'Item',
       render: (l) => (
         <div className="flex items-center gap-2">
-          {l.image && <img src={l.image} alt="" className="h-8 w-8 rounded-chip border border-line object-cover" loading="lazy" />}
-          <div>
-            <div className="font-medium">{l.name}</div>
+          {l.image && <img src={l.image} alt="" className="h-8 w-8 shrink-0 rounded-chip border border-line object-cover" loading="lazy" />}
+          <div className="min-w-0">
+            <div className="break-words font-medium">{l.name}</div>
             <div className="text-xs text-ink-faint">{l.category}</div>
           </div>
         </div>
@@ -112,6 +175,8 @@ export function StoreOrderDetailPage() {
     { key: 'unit', header: 'Unit', align: 'right', render: (l) => formatPaise(l.unit_price_paise) },
     { key: 'total', header: 'Line total', align: 'right', render: (l) => formatPaise(l.line_total_paise) },
   ];
+
+  const busy = runner.isBusy;
 
   return (
     <div>
@@ -125,57 +190,167 @@ export function StoreOrderDetailPage() {
               <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
               All orders
             </Button>
-            {actions.pack && (
-              <Button disabled={anyPending} onClick={() => pack.mutate()}>
-                <Package className="h-4 w-4" strokeWidth={1.5} />
-                Mark packed
-              </Button>
-            )}
-            {actions.ship && (
-              <Button disabled={anyPending} onClick={() => setShipOpen(true)}>
-                <Truck className="h-4 w-4" strokeWidth={1.5} />
-                Ship
-              </Button>
-            )}
-            {actions.deliver && (
-              <Button disabled={anyPending} onClick={() => deliver.mutate()}>
-                <PackageCheck className="h-4 w-4" strokeWidth={1.5} />
-                Mark delivered
-              </Button>
-            )}
-            {actions.markReturned && (
-              <Button variant="secondary" disabled={anyPending} onClick={() => setReturnOpen(true)}>
-                Mark returned
-              </Button>
-            )}
-            {actions.refund && (
-              <Button variant="secondary" disabled={anyPending} onClick={() => setRefundOpen(true)}>
-                <IndianRupee className="h-4 w-4" strokeWidth={1.5} />
-                Refund
-              </Button>
-            )}
-            {actions.cancel && (
-              <Button variant="danger" disabled={anyPending} onClick={() => setCancelOpen(true)}>
-                <Ban className="h-4 w-4" strokeWidth={1.5} />
-                Cancel
-              </Button>
+            <Button variant="ghost" disabled={order.isFetching} onClick={reload} aria-label="Reload this order">
+              <RotateCw className={clsx('h-4 w-4', order.isFetching && 'animate-spin')} strokeWidth={1.5} />
+            </Button>
+            {canOrders && (
+              <>
+                {actions.pack.allowed && (
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      void runner.run('pack', () => storeApi.orders.pack(id), { success: 'Marked packed.', onSuccess: done })
+                    }
+                  >
+                    <Package className="h-4 w-4" strokeWidth={1.5} />
+                    Mark packed
+                  </Button>
+                )}
+                {actions.ship.allowed && (
+                  <Button disabled={busy} onClick={() => setDialog('ship')}>
+                    <Truck className="h-4 w-4" strokeWidth={1.5} />
+                    Ship
+                  </Button>
+                )}
+                {actions.bookCourier.allowed && (
+                  <Button variant="secondary" disabled={busy} onClick={() => setDialog('book')}>
+                    <Truck className="h-4 w-4" strokeWidth={1.5} />
+                    Book courier
+                  </Button>
+                )}
+                {actions.deliver.allowed && (
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      void runner.run('deliver', () => storeApi.orders.deliver(id), {
+                        success: 'Marked delivered. The customer has been told.',
+                        onSuccess: done,
+                      })
+                    }
+                  >
+                    <PackageCheck className="h-4 w-4" strokeWidth={1.5} />
+                    Mark delivered
+                  </Button>
+                )}
+                {actions.generateInvoice.allowed && (
+                  <Button variant="secondary" disabled={busy} onClick={() => setDialog('invoice')}>
+                    <FileText className="h-4 w-4" strokeWidth={1.5} />
+                    Generate invoice
+                  </Button>
+                )}
+                {actions.markReturned.allowed && (
+                  <Button variant="secondary" disabled={busy} onClick={() => setDialog('returned')}>
+                    <Undo2 className="h-4 w-4" strokeWidth={1.5} />
+                    Parcel came back
+                  </Button>
+                )}
+                {actions.resumeRefund.allowed && (
+                  <Button variant="secondary" disabled={busy} onClick={() => setDialog('resume')}>
+                    <IndianRupee className="h-4 w-4" strokeWidth={1.5} />
+                    Resume refund
+                  </Button>
+                )}
+                {actions.refund.allowed && (
+                  <Button variant="secondary" disabled={busy} onClick={() => setDialog('refund')}>
+                    <IndianRupee className="h-4 w-4" strokeWidth={1.5} />
+                    Refund
+                  </Button>
+                )}
+                {actions.cancel.allowed && (
+                  <Button variant="danger" disabled={busy} onClick={() => setDialog('cancel')}>
+                    <Ban className="h-4 w-4" strokeWidth={1.5} />
+                    Cancel order
+                  </Button>
+                )}
+              </>
             )}
           </div>
         }
       />
 
-      {o.needs_reconciliation && (
-        <div className="mb-4 flex items-start gap-3 rounded-card border border-danger/30 bg-danger/[0.08] px-4 py-3 text-sm text-danger">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} />
-          <div>
-            <span className="font-semibold">Needs reconciliation.</span>{' '}
-            {o.reconciliation_reason ?? 'A payment/stock guard mismatched. Resolve with refund or cancel, plus a manual inventory adjustment if needed.'}
-          </div>
-        </div>
-      )}
+      {/* ---------- things a person must know before acting ---------- */}
+      <div className="mb-4 space-y-2">
+        {order.isError && (
+          <Notice tone="danger">The latest refresh failed. What you see may be out of date: use the reload button.</Notice>
+        )}
+        {o.needs_reconciliation && (
+          <Notice tone="danger">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <span className="font-semibold">Needs review.</span>{' '}
+                {o.reconciliation_reason ?? 'A payment or stock check did not match. Check Razorpay, fix it, then mark it reviewed.'}
+              </span>
+              {canOrders && (
+                <Button variant="secondary" className="h-8 px-2.5" disabled={busy} onClick={() => setDialog('resolve')}>
+                  Mark reviewed
+                </Button>
+              )}
+            </div>
+          </Notice>
+        )}
+        {o.dispute_open && (
+          <Notice tone="danger">
+            <span className="font-semibold">A payment dispute is open.</span> Refunds and cancels are blocked until it is settled.{' '}
+            <Link to="/store/disputes" className="underline">
+              See disputes
+            </Link>
+          </Notice>
+        )}
+        {(o.dispute_lost_paise ?? 0) > 0 && (
+          <Notice tone="danger">A dispute on this order was lost: {formatPaise(o.dispute_lost_paise ?? 0)} was taken back by the bank.</Notice>
+        )}
+        {failed && (
+          <Notice tone="danger">
+            <span className="font-semibold">A refund failed.</span> The customer has not been paid back by that attempt. See the refunds below,
+            then retry or investigate in Razorpay.
+          </Notice>
+        )}
+        {pending && (
+          <Notice>
+            <span className="font-semibold">A refund of {formatPaise(pending.amount_paise)} is waiting for Razorpay's answer.</span> Do not start
+            another; use "Resume refund" to finish this one.
+          </Notice>
+        )}
+        {cancelling && (
+          <Notice tone="info">
+            <span className="font-semibold">Cancelling.</span> The customer asked to cancel (or you did) and the refund is not finished. The order
+            becomes cancelled when Razorpay confirms it. Do not pack or ship it.
+          </Notice>
+        )}
+        {o.is_replacement && (
+          <Notice tone="info">
+            This is a free replacement order
+            {o.replacement_of_order_id && (
+              <>
+                {' '}
+                for{' '}
+                <Link className="underline" to={`/store/orders/${o.replacement_of_order_id}`}>
+                  the original order
+                </Link>
+              </>
+            )}
+            . It has no payment and no invoice of its own.
+          </Notice>
+        )}
+        {o.status === 'pending_payment' && o.payment_status === 'failed' && (
+          <Notice>
+            The last payment attempt failed{o.payment_failure_reason ? `: ${o.payment_failure_reason}` : ''}. The customer can pay again
+            {o.payment_expires_at ? ` until ${dateTime(o.payment_expires_at)}` : ''}.
+          </Notice>
+        )}
+        {o.swept && o.status === 'cancelled' && (
+          <Notice tone="info">This order was cancelled automatically because it was not paid in time. If nothing was captured, the customer can still pay again.</Notice>
+        )}
+        {o.payment_status === 'authorized' && (
+          <Notice>The bank has approved the payment but it is not captured yet. The order moves on once it is.</Notice>
+        )}
+        {(o.coins_unrecovered ?? 0) > 0 && (
+          <Notice>{o.coins_unrecovered} bonus coins could not be taken back from the customer's wallet.</Notice>
+        )}
+      </div>
 
       <Card className="mb-4">
-        <StoreStepper current={o.status} />
+        <StoreStepper current={o.status} cancelling={cancelling} />
       </Card>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
@@ -184,12 +359,16 @@ export function StoreOrderDetailPage() {
             <div className="border-b border-line px-4 py-3">
               <h3 className="font-display text-base leading-tight text-ink">Line items</h3>
             </div>
-            <DataTable columns={lineColumns} rows={o.items ?? []} rowKey={(l) => l.store_product_id} emptyTitle="No items" />
+            <DataTable columns={lineColumns} rows={o.items ?? []} rowKey={(l) => `${l.store_product_id}-${l.sku_id}`} emptyTitle="No items" />
             <div className="border-t border-line p-4">
               <div className="ml-auto w-full max-w-xs space-y-1 text-sm">
                 <TotalRow label="Subtotal" paise={o.subtotal_paise} />
                 {o.coupon_discount_paise > 0 && (
-                  <TotalRow label={`Discount${o.coupon_code ? ` (${o.coupon_code})` : ''}`} paise={-o.coupon_discount_paise} />
+                  <TotalRow label={`Coupon${o.coupon_code ? ` (${o.coupon_code})` : ''}`} paise={-o.coupon_discount_paise} />
+                )}
+                {(o.member_discount_paise ?? 0) > 0 && <TotalRow label="Member discount" paise={-(o.member_discount_paise ?? 0)} />}
+                {(o.coin_discount_paise ?? 0) > 0 && (
+                  <TotalRow label={`Coins (${o.coins_redeemed ?? 0})`} paise={-(o.coin_discount_paise ?? 0)} />
                 )}
                 <TotalRow label="Shipping" paise={o.shipping_fee_paise} />
                 <div className="flex items-center justify-between border-t border-line pt-1.5 text-base font-semibold">
@@ -202,53 +381,124 @@ export function StoreOrderDetailPage() {
                     <span className="tnum">{formatPaise(o.refund_total_paise)}</span>
                   </div>
                 )}
+                {(o.refund_pending_paise ?? 0) > 0 && (
+                  <div className="flex items-center justify-between text-warning">
+                    <span>Refund pending</span>
+                    <span className="tnum">{formatPaise(o.refund_pending_paise ?? 0)}</span>
+                  </div>
+                )}
+                {o.total_paise > 0 && (o.payment_status === 'captured' || o.payment_status === 'partially_refunded') && (
+                  <div className="flex items-center justify-between text-ink-faint">
+                    <span>Still refundable</span>
+                    <span className="tnum">{formatPaise(left)}</span>
+                  </div>
+                )}
               </div>
             </div>
           </Card>
 
           <Card>
-            <CardHeader title="Status history" />
-            <ol className="space-y-3">
-              {(o.status_history ?? []).map((h, i) => (
-                <li key={i} className="flex gap-3">
-                  <div className="mt-1 flex flex-col items-center">
-                    <span className="h-2 w-2 rounded-full bg-gold-ink" />
-                    {i < (o.status_history?.length ?? 0) - 1 && <span className="mt-0.5 h-full w-px bg-line" />}
-                  </div>
-                  <div className="pb-1">
-                    <div className="flex items-center gap-2">
-                      <StoreOrderStatusPill status={h.status} />
-                      <span className="text-xs text-ink-faint tnum">{dateTime(h.at)}</span>
-                    </div>
-                    <div className="text-xs text-ink-faint">
-                      by {h.by}{h.note ? `: ${h.note}` : ''}
-                    </div>
-                  </div>
-                </li>
-              ))}
-              {(o.status_history?.length ?? 0) === 0 && <li className="text-sm text-ink-faint">No history yet.</li>}
-            </ol>
+            <CardHeader title="Timeline" subtitle="Status changes, courier scans and refunds, newest first." />
+            <Timeline items={timeline} empty="No history yet." />
           </Card>
 
-          {(o.refund_events?.length ?? 0) > 0 && (
+          {((o.refund_events?.length ?? 0) > 0 || (o.stray_refunds?.length ?? 0) > 0) && (
             <Card pad={false}>
               <div className="border-b border-line px-4 py-3">
-                <h3 className="font-display text-base leading-tight text-ink">Refund events</h3>
+                <h3 className="font-display text-base leading-tight text-ink">Refunds</h3>
               </div>
               <div className="divide-y divide-line">
                 {o.refund_events.map((r) => (
-                  <div key={r.refund_id} className="flex items-center justify-between px-4 py-2.5 text-sm">
-                    <span className="tnum text-ink-faint">{r.refund_id}</span>
-                    <span className="flex items-center gap-3">
-                      <Pill tone="neutral">{r.status}</Pill>
+                  <div key={r.refund_id} className="px-4 py-3 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <RefundStatusPill status={r.status} />
+                        {r.unconfirmed && <Pill tone="warning">answer lost</Pill>}
+                        <span className="text-xs text-ink-faint">{REFUND_KIND_LABEL[r.kind ?? ''] ?? r.kind ?? ''}</span>
+                      </span>
+                      <span className="flex items-center gap-3">
+                        <span className="tnum font-medium">{formatPaise(r.amount_paise)}</span>
+                        <span className="text-xs text-ink-faint">{dateTime(r.at)}</span>
+                      </span>
+                    </div>
+                    {r.reason && <div className="mt-1 break-words text-xs text-ink-muted">Reason: {r.reason}</div>}
+                    {r.status === 'failed' && (
+                      <div className="mt-1 break-words text-xs text-danger">{r.error ? `Failed: ${r.error}` : 'This refund failed.'}</div>
+                    )}
+                    <div className="mt-0.5 break-all text-[11px] text-ink-faint tnum">{r.refund_id}</div>
+                  </div>
+                ))}
+                {o.stray_refunds?.map((r) => (
+                  <div key={r.refund_id} className="px-4 py-3 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex items-center gap-2">
+                        <RefundStatusPill status={r.status} />
+                        <span className="text-xs text-ink-faint">{REFUND_KIND_LABEL.stray}</span>
+                      </span>
                       <span className="tnum font-medium">{formatPaise(r.amount_paise)}</span>
-                      <span className="text-xs text-ink-faint">{dateTime(r.at)}</span>
-                    </span>
+                    </div>
+                    {r.reason && <div className="mt-1 break-words text-xs text-ink-muted">{r.reason}</div>}
                   </div>
                 ))}
               </div>
             </Card>
           )}
+
+          {(o.returns?.length ?? 0) > 0 && (
+            <Card pad={false}>
+              <div className="border-b border-line px-4 py-3">
+                <h3 className="font-display text-base leading-tight text-ink">Returns and replacements</h3>
+              </div>
+              <div className="divide-y divide-line">
+                {o.returns?.map((r) => (
+                  <Link key={r.id} to={`/store/returns/${r.id}`} className="row-hover flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                    <span className="flex items-center gap-2">
+                      <span className="font-medium tnum">{r.code}</span>
+                      <ReturnStatusPill status={r.status} />
+                    </span>
+                    <span className="text-ink-muted">
+                      {r.kind === 'replacement' ? 'Replacement' : 'Return'} · {reasonLabel(r.reason)}
+                      {r.refunded_paise > 0 ? ` · ${formatPaise(r.refunded_paise)} refunded` : ''}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          <Card pad={false}>
+            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+              <h3 className="font-display text-base leading-tight text-ink">Messages to the customer</h3>
+              <Link className="text-xs font-medium text-gold-ink underline" to={`/store/messages?order=${encodeURIComponent(o.code)}`}>
+                Open in the message log
+              </Link>
+            </div>
+            {(o.messages?.length ?? 0) === 0 ? (
+              <p className="px-4 py-4 text-sm text-ink-faint">No message has been sent about this order yet.</p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {o.messages?.map((m) => (
+                  <li key={m.id}>
+                    <button
+                      onClick={() => setOpenMessage(m.id)}
+                      className="row-hover flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-left text-sm"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <MessageStatusPill status={m.status} />
+                        <span className="min-w-0">
+                          <span className="block text-xs font-semibold uppercase tracking-wide text-ink-faint">
+                            {channelLabel(m.channel)} · {m.event}
+                          </span>
+                          <span className="block truncate">{m.subject ?? '—'}</span>
+                        </span>
+                      </span>
+                      <span className="text-xs text-ink-faint">{dateTime(m.sent_at ?? m.created_at)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
 
           {(o.payment_events?.length ?? 0) > 0 && (
             <Card pad={false}>
@@ -257,8 +507,8 @@ export function StoreOrderDetailPage() {
               </div>
               <div className="divide-y divide-line">
                 {o.payment_events.map((e) => (
-                  <div key={e.event_id} className="flex items-center justify-between px-4 py-2.5 text-sm">
-                    <span className="font-medium">{e.event_type}</span>
+                  <div key={e.event_id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+                    <span className="break-all font-medium">{e.event_type}</span>
                     <span className="flex items-center gap-3">
                       <Pill tone={e.processing_state === 'processed' ? 'success' : e.processing_state === 'error' ? 'danger' : 'neutral'}>
                         {e.processing_state}
@@ -280,22 +530,27 @@ export function StoreOrderDetailPage() {
               <Row label="Payment" value={<PaymentStatusPill status={o.payment_status} />} />
               <Row label="Provider" value={o.provider ?? 'razorpay'} />
               <Row label="Paid at" value={o.paid_at ? dateTime(o.paid_at) : '—'} />
+              {(o.payment_attempts ?? 0) > 0 && <Row label="Payment attempts" value={String(o.payment_attempts)} />}
+              {(o.repay_count ?? 0) > 0 && <Row label="Pay-again used" value={`${o.repay_count} time${o.repay_count === 1 ? '' : 's'}`} />}
+              {o.payment_expires_at && o.status === 'pending_payment' && <Row label="Pay by" value={dateTime(o.payment_expires_at)} />}
+              {o.customer_cancelled && <Row label="Cancelled by" value="The customer" />}
+              {o.cancel_reason && <Row label="Cancel reason" value={<span className="break-words">{o.cancel_reason}</span>} />}
               <Row label="Razorpay order" value={<Mono>{o.razorpay_order_id ?? '—'}</Mono>} />
               <Row label="Razorpay payment" value={<Mono>{o.razorpay_payment_id ?? '—'}</Mono>} />
             </dl>
           </Card>
 
           <Card>
-            <CardHeader title="Shipment" />
+            <CardHeader title="Shipment and tracking" />
             <dl className="space-y-2 text-sm">
               <Row label="Status" value={<ShipmentStatusPill status={o.shipment?.status ?? 'pending'} />} />
               <Row label="Courier" value={o.shipment?.courier ?? '—'} />
               <Row label="AWB" value={<Mono>{o.shipment?.awb ?? '—'}</Mono>} />
               <Row
-                label="Tracking"
+                label="Tracking page"
                 value={
-                  o.shipment?.tracking_url ? (
-                    <a href={o.shipment.tracking_url} target="_blank" rel="noreferrer" className="text-gold-ink hover:underline">
+                  o.shipment?.tracking_url && /^https?:\/\//i.test(o.shipment.tracking_url) ? (
+                    <a href={o.shipment.tracking_url} target="_blank" rel="noreferrer noopener" className="text-gold-ink hover:underline">
                       Open
                     </a>
                   ) : (
@@ -303,9 +558,107 @@ export function StoreOrderDetailPage() {
                   )
                 }
               />
+              {o.shipment?.tracking_status && (
+                <Row
+                  label="Courier says"
+                  value={
+                    <span className="break-words">
+                      {o.shipment.tracking_status}
+                      {o.shipment.last_tracking_at && <span className="block text-xs font-normal text-ink-faint">{dateTime(o.shipment.last_tracking_at)}</span>}
+                    </span>
+                  }
+                />
+              )}
               <Row label="Shipped" value={o.shipment?.shipped_at ? dateTime(o.shipment.shipped_at) : '—'} />
               <Row label="Delivered" value={o.shipment?.delivered_at ? dateTime(o.shipment.delivered_at) : '—'} />
+              {o.shipment?.returned_at && <Row label="Came back" value={dateTime(o.shipment.returned_at)} />}
+              {o.courier_provider && o.courier_provider !== 'manual' && <Row label="Booked with" value={o.courier_provider} />}
             </dl>
+            {o.shipment?.tracking_stage === 'rto' && (
+              <Notice className="mt-3">The courier is sending this parcel back. The order is flagged for a person to decide on a refund.</Notice>
+            )}
+            {o.shipment?.tracking_stage === 'undelivered' && (
+              <Notice className="mt-3">The courier could not deliver this parcel. Chase the courier or contact the customer.</Notice>
+            )}
+            {actions.bookCourier.why && o.status === 'packed' && !o.shipment?.awb && (
+              <p className="mt-2 text-xs text-ink-faint">{actions.bookCourier.why}</p>
+            )}
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="GST invoice"
+              action={invoice ? <InvoiceStatePill status={invoice.status} /> : undefined}
+            />
+            {docs.isLoading ? (
+              <p className="text-sm text-ink-faint">Loading…</p>
+            ) : docs.isError && !docs.data ? (
+              <div className="text-sm">
+                <p className="text-danger">{errorMessage(docs.error)}</p>
+                <Button variant="secondary" className="mt-2 h-8" onClick={() => docs.refetch()}>
+                  Retry
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3 text-sm">
+                {invoice?.status === 'issued' && (
+                  <dl className="space-y-2">
+                    <Row label="Number" value={<Mono>{invoice.number}</Mono>} />
+                    <Row label="Issued" value={invoice.issued_at ? dateTime(invoice.issued_at) : '—'} />
+                    {invoice.credit_notes > 0 && <Row label="Credit notes" value={String(invoice.credit_notes)} />}
+                  </dl>
+                )}
+                {invoice?.status !== 'issued' && blockers.length === 0 && (
+                  <p className="text-ink-faint">
+                    {o.is_replacement
+                      ? 'A replacement order is covered by the original invoice.'
+                      : o.status === 'confirmed' || o.status === 'paid' || o.status === 'created' || o.status === 'pending_payment'
+                        ? 'An invoice is issued when the order is packed.'
+                        : 'No invoice has been issued.'}
+                  </p>
+                )}
+                {blockers.length > 0 && invoice?.status !== 'issued' && (
+                  <div>
+                    <p className="mb-1 font-medium text-danger">Stopped by:</p>
+                    <ul className="space-y-1">
+                      {blockers.map((b, i) => {
+                        const fix = fixLinkFor(b);
+                        return (
+                          <li key={`${b.field}-${i}`} className="break-words">
+                            {b.label}
+                            {b.problem && <span className="text-ink-faint"> · {b.problem}</span>}
+                            {fix && can(fix.cap) && (
+                              <>
+                                {' '}
+                                <Link to={fix.to} className="text-xs font-medium text-gold-ink underline">
+                                  {fix.label}
+                                </Link>
+                              </>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+                {(docs.data?.documents?.length ?? 0) > 0 && (
+                  <ul className="space-y-2 border-t border-line pt-3">
+                    {docs.data?.documents.map((d) => (
+                      <li key={d.id} className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          <span className="block font-medium tnum">{d.number}</span>
+                          <span className="block text-xs text-ink-faint">
+                            {d.kind === 'credit_note' ? 'Credit note' : 'Invoice'} · {formatPaise(d.total_paise)} · {dateTime(d.issued_at)}
+                          </span>
+                          {d.reason && <span className="block break-words text-xs text-ink-faint">{d.reason}</span>}
+                        </span>
+                        <DocumentButton docId={d.id} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </Card>
 
           <Card>
@@ -316,8 +669,8 @@ export function StoreOrderDetailPage() {
                   {o.customer_name ?? 'Customer'}
                 </Link>
               )}
-              <div className="text-ink-faint">{o.customer_email}</div>
-              <div className="mt-2 border-t border-line pt-2 text-ink-muted">
+              <div className="break-all text-ink-faint">{o.customer_email}</div>
+              <div className="mt-2 break-words border-t border-line pt-2 text-ink-muted">
                 <div className="font-medium text-ink">{o.shipping_address?.name}</div>
                 <div>{o.shipping_address?.phone}</div>
                 <div>{o.shipping_address?.line1}</div>
@@ -332,173 +685,224 @@ export function StoreOrderDetailPage() {
           {o.notes && (
             <Card>
               <CardHeader title="Internal notes" />
-              <p className="whitespace-pre-wrap text-sm text-ink-muted">{o.notes}</p>
+              <p className="whitespace-pre-wrap break-words text-sm text-ink-muted">{o.notes}</p>
             </Card>
           )}
         </div>
       </div>
 
-      {/* Ship modal */}
-      <Modal
-        open={shipOpen}
-        onClose={() => setShipOpen(false)}
-        title="Ship order"
-        size="sm"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setShipOpen(false)}>Cancel</Button>
-            <Button disabled={ship.isPending || !courier.trim() || !awb.trim()} onClick={() => ship.mutate()}>
-              Mark shipped
-            </Button>
-          </>
+      {/* ---------------- dialogs ---------------- */}
+      {dialog === 'ship' && (
+        <ShipDialog
+          busy={busy}
+          error={runner.error}
+          onClose={close}
+          onSubmit={(body) =>
+            void runner.run('ship', () => storeApi.orders.ship(id, body), {
+              inline: true,
+              checkFirst: true,
+              success: 'Shipped. The customer has been told.',
+              onSuccess: done,
+            })
+          }
+        />
+      )}
+      {dialog === 'book' && (
+        <BookCourierDialog
+          order={o}
+          provider={courier.data?.provider ?? ''}
+          busy={busy}
+          error={runner.error}
+          onClose={close}
+          onSubmit={(w) =>
+            void runner.run('book', () => storeApi.orders.bookCourier(id, w), {
+              inline: true,
+              checkFirst: true,
+              success: 'Courier booked. The order is shipped.',
+              onSuccess: done,
+            })
+          }
+        />
+      )}
+      {dialog === 'cancel' && (
+        <CancelDialog
+          order={o}
+          busy={busy}
+          error={runner.error}
+          onClose={close}
+          onSubmit={(reason) =>
+            void runner.run('cancel', () => storeApi.orders.cancel(id, reason), {
+              inline: true,
+              checkFirst: true,
+              success: (next) =>
+                next.cancel_requested ? 'Cancelling: waiting for Razorpay to confirm the refund.' : 'Order cancelled.',
+              onSuccess: done,
+            })
+          }
+        />
+      )}
+      {dialog === 'refund' && (
+        <RefundDialog
+          order={o}
+          busy={busy}
+          error={runner.error}
+          onClose={close}
+          onSubmit={(body, fingerprint) => {
+            const key = keys.current.keyFor(fingerprint);
+            void runner.run('refund', () => storeApi.orders.refund(id, body, key), {
+              inline: true,
+              checkFirst: true,
+              success: `Refund of ${formatPaise(body.amount_paise)} started with Razorpay.`,
+              onSuccess: (next) => {
+                keys.current.settle();
+                done(next);
+              },
+              onError: (e) => {
+                const status = e instanceof HttpError ? e.status : 0;
+                keys.current.settle({ status, message: errorMessage(e) });
+              },
+            });
+          }}
+        />
+      )}
+      <ResumeRefundDialog
+        order={o}
+        open={dialog === 'resume' && !!pending}
+        amountPaise={pending?.amount_paise ?? 0}
+        busy={busy}
+        error={runner.error}
+        onClose={close}
+        onConfirm={() =>
+          // No key: the server finds the waiting refund itself and finishes that one.
+          void runner.run(
+            'resume',
+            () => storeApi.orders.refund(id, { amount_paise: pending?.amount_paise, reason: pending?.reason ?? undefined }),
+            { inline: true, checkFirst: true, success: 'Refund resumed.', onSuccess: done },
+          )
         }
-      >
-        <div className="mb-3 rounded-chip border border-info/30 bg-info/10 px-3 py-2 text-xs text-info">{STORE_ACTION_NOTE.ship}</div>
-        <div className="space-y-3">
-          <Field label="Courier" required>
-            <input className="input" value={courier} onChange={(e) => setCourier(e.target.value)} placeholder="Delhivery / BlueDart…" />
-          </Field>
-          <Field label="AWB / tracking number" required>
-            <input className="input" value={awb} onChange={(e) => setAwb(e.target.value)} />
-          </Field>
-          <Field label="Tracking URL">
-            <input className="input" value={trackingUrl} onChange={(e) => setTrackingUrl(e.target.value)} placeholder="https://…" />
-          </Field>
-        </div>
-      </Modal>
+      />
+      {dialog === 'returned' && (
+        <MarkReturnedDialog
+          order={o}
+          busy={busy}
+          error={runner.error}
+          onClose={close}
+          onSubmit={(restock) =>
+            void runner.run('returned', () => storeApi.orders.markReturned(id, restock), {
+              inline: true,
+              checkFirst: true,
+              success: restock ? 'Marked returned and restocked.' : 'Marked returned.',
+              onSuccess: done,
+            })
+          }
+        />
+      )}
+      {dialog === 'resolve' && (
+        <ResolveDialog
+          order={o}
+          busy={busy}
+          error={runner.error}
+          onClose={close}
+          onSubmit={(note) =>
+            void runner.run('resolve', () => storeApi.orders.resolveReconciliation(id, note), {
+              inline: true,
+              success: 'Marked as reviewed.',
+              onSuccess: done,
+            })
+          }
+        />
+      )}
+      {dialog === 'invoice' && (
+        <InvoiceDialog
+          order={o}
+          blockers={blockers}
+          needsState={needsStateCode(blockers)}
+          busy={busy}
+          error={runner.error}
+          onClose={close}
+          onSubmit={(state) =>
+            void runner.run('invoice', () => storeApi.orders.issueInvoice(id, state), {
+              inline: true,
+              checkFirst: true,
+              success: (r) => (r.status === 'exists' ? `Invoice ${r.number} already existed.` : `Invoice ${r.number} issued.`),
+              onSuccess: () => {
+                void docs.refetch();
+                void qc.invalidateQueries({ queryKey: ['store', 'invoices'] });
+                void qc.invalidateQueries({ queryKey: ['store', 'attention'] });
+                void order.refetch();
+                close();
+              },
+            })
+          }
+        />
+      )}
 
-      {/* Cancel modal */}
-      <Modal
-        open={cancelOpen}
-        onClose={() => setCancelOpen(false)}
-        title="Cancel order"
-        size="sm"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setCancelOpen(false)}>Keep order</Button>
-            <Button variant="danger" disabled={cancel.isPending || !cancelReason.trim()} onClick={() => cancel.mutate()}>
-              Cancel order
-            </Button>
-          </>
-        }
-      >
-        <div className="mb-3 rounded-chip border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">{STORE_ACTION_NOTE.cancel}</div>
-        <Field label="Reason" required>
-          <textarea className="input h-20 py-2" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
-        </Field>
-      </Modal>
-
-      {/* Refund modal */}
-      <Modal
-        open={refundOpen}
-        onClose={() => setRefundOpen(false)}
-        title="Refund payment"
-        size="sm"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setRefundOpen(false)}>Close</Button>
-            <Button disabled={refund.isPending || !refundReason.trim()} onClick={() => refund.mutate()}>
-              Initiate refund
-            </Button>
-          </>
-        }
-      >
-        <div className="mb-3 rounded-chip border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">{STORE_ACTION_NOTE.refund}</div>
-        <div className="space-y-3">
-          <Field label="Amount (₹)" hint={`Blank = full refund. Captured total ${formatPaise(o.total_paise)}.`}>
-            <input className="input" type="number" min={0} step="0.01" value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} placeholder="Full refund" />
-          </Field>
-          <Field label="Reason" required>
-            <textarea className="input h-20 py-2" value={refundReason} onChange={(e) => setRefundReason(e.target.value)} />
-          </Field>
-        </div>
-      </Modal>
-
-      {/* Mark-returned modal */}
-      <Modal
-        open={returnOpen}
-        onClose={() => setReturnOpen(false)}
-        title="Mark returned"
-        size="sm"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setReturnOpen(false)}>Cancel</Button>
-            <Button disabled={markReturned.isPending} onClick={() => markReturned.mutate()}>
-              Mark returned
-            </Button>
-          </>
-        }
-      >
-        <div className="mb-3 rounded-chip border border-info/30 bg-info/10 px-3 py-2 text-xs text-info">{STORE_ACTION_NOTE['mark-returned']}</div>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} />
-          Restock the returned units to available stock
-        </label>
-      </Modal>
+      <MessageDetailModal messageId={openMessage} canResend={canOrders} onClose={() => setOpenMessage(null)} />
     </div>
   );
 }
 
-function StoreStepper({ current }: { current: StoreOrderStatus }) {
+function StoreStepper({ current, cancelling }: { current: StoreOrderStatus; cancelling: boolean }) {
   if (isStoreTerminal(current) && current !== 'delivered') {
     return (
       <div className="flex items-center gap-2">
         <StoreOrderStatusPill status={current} />
-        <span className="text-xs text-ink-faint">This order is in a terminal off-path state.</span>
+        <span className="text-xs text-ink-faint">This order has ended off the usual path.</span>
       </div>
     );
   }
   const idx = STORE_ORDER_FLOW.indexOf(current);
   return (
-    <div className="flex items-center overflow-x-auto">
-      {STORE_ORDER_FLOW.map((s, i) => {
-        const done = i < idx;
-        const active = i === idx;
-        return (
-          <div key={s} className="flex items-center">
-            <div className="flex flex-col items-center gap-1 px-1">
-              <span
-                className={clsx(
-                  'tnum grid h-7 w-7 place-items-center rounded-full text-xs font-semibold',
-                  active && 'bg-yellow text-ink',
-                  done && 'bg-success/20 text-success',
-                  !active && !done && 'bg-surface text-ink-faint',
-                )}
-              >
-                {done ? <Check className="h-3.5 w-3.5" strokeWidth={2} /> : i + 1}
-              </span>
-              <span className={clsx('whitespace-nowrap text-[11px] capitalize', active ? 'font-semibold text-ink' : 'text-ink-faint')}>
-                {s.replace(/_/g, ' ')}
-              </span>
+    <div>
+      <div className="flex items-center overflow-x-auto pb-1">
+        {STORE_ORDER_FLOW.map((s, i) => {
+          const done = i < idx;
+          const active = i === idx;
+          return (
+            <div key={s} className="flex items-center">
+              <div className="flex flex-col items-center gap-1 px-1">
+                <span
+                  className={clsx(
+                    'tnum grid h-7 w-7 place-items-center rounded-full text-xs font-semibold',
+                    active && (cancelling ? 'bg-warning/30 text-ink' : 'bg-yellow text-ink'),
+                    done && 'bg-success/20 text-success',
+                    !active && !done && 'bg-surface text-ink-faint',
+                  )}
+                >
+                  {done ? <Check className="h-3.5 w-3.5" strokeWidth={2} /> : i + 1}
+                </span>
+                <span className={clsx('whitespace-nowrap text-[11px] capitalize', active ? 'font-semibold text-ink' : 'text-ink-faint')}>
+                  {s.replace(/_/g, ' ')}
+                </span>
+              </div>
+              {i < STORE_ORDER_FLOW.length - 1 && <span className={clsx('mx-1 h-px w-6 sm:w-10', i < idx ? 'bg-success' : 'bg-line')} />}
             </div>
-            {i < STORE_ORDER_FLOW.length - 1 && (
-              <span className={clsx('mx-1 h-px w-6 sm:w-10', i < idx ? 'bg-success' : 'bg-line')} />
-            )}
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
+      {cancelling && <p className="mt-1 text-xs text-warning">Cancelling: waiting for the refund to finish.</p>}
     </div>
   );
 }
 
 function TotalRow({ label, paise }: { label: string; paise: number }) {
   return (
-    <div className="flex items-center justify-between text-ink-faint">
-      <span>{label}</span>
-      <span className="tnum">{formatPaise(paise)}</span>
+    <div className="flex items-center justify-between gap-3 text-ink-faint">
+      <span className="min-w-0 break-words">{label}</span>
+      <span className="tnum shrink-0">{formatPaise(paise)}</span>
     </div>
   );
 }
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <dt className="text-ink-faint">{label}</dt>
-      <dd className="text-right font-medium">{value}</dd>
+    <div className="flex items-start justify-between gap-3">
+      <dt className="shrink-0 text-ink-faint">{label}</dt>
+      <dd className="min-w-0 text-right font-medium">{value}</dd>
     </div>
   );
 }
 
 function Mono({ children }: { children: React.ReactNode }) {
-  return <span className="tnum text-xs">{children}</span>;
+  return <span className="tnum break-all text-xs">{children}</span>;
 }
