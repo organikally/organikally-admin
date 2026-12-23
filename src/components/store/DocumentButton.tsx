@@ -41,7 +41,7 @@ export function DocumentButton({
 
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <Button variant="secondary" className="h-8 px-2.5" disabled={loading} onClick={open}>
+      <Button variant="secondary" className="h-8 whitespace-nowrap px-2.5" disabled={loading} onClick={open}>
         {loading ? <Spinner className="text-current" /> : <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />}
         {label}
       </Button>

@@ -77,6 +77,7 @@ converts), all other amounts converted to paise via `inrToPaise` before send.
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run preview` | Serve the production build |
 | `npm run lint` | ESLint |
+| `npm test` | Unit tests for the pure logic in `src/lib` (`node --test`; needs Node 22.18 or newer, no extra packages) |
 
 ## Demo accounts (from the seed plan, §9)
 
@@ -130,9 +131,19 @@ scope but never widens it.
 - **Products** — list + create/edit with SEO (slug / seo_title / seo_description / og_image /
   canonical), INR pricing, image upload via `/media`, merchandising flags (featured / hero / badges /
   sort order) and publish/unpublish/archive (triggers storefront revalidation).
-- **Orders** — list + filters (status / payment / date / needs-reconciliation) and detail with the
-  fulfillment state machine: pack, ship (courier + AWB + tracking), deliver, cancel (refund-gated),
-  refund, mark-returned (with restock). Shows payment status, Razorpay refs, refund + webhook events.
+- **Needs attention** (`/store/attention`, the landing page, with a live count in the sidebar) — every
+  failed refund, stuck payment event, waiting return, unanswered ticket, open dispute and failed customer
+  message, most urgent first (COMMERCE_API 2.4). Stuck Razorpay events can be replayed from it.
+- **Orders** — list + filters (status / payment / date / needs-review, also from the address) and detail
+  with the fulfillment state machine: pack, ship or book a courier, deliver, cancel (refund-gated),
+  refund (checked against what is left, keyed so a retry cannot double refund; a refund whose answer was
+  lost is resumed), parcel-came-back. Timeline of status, courier scans and refunds, GST invoice state
+  with blockers and "generate", customer messages, returns for the order.
+- **Returns** — queue + detail: customer photos, approve, reject, goods received (restock is off by
+  default), partial refund with a preview, replace.
+- **Support tickets**, **Delivery feedback**, **Message log** (stats, delivery-provider warnings, resend),
+  **Invoices** (readiness, issue pending with a back-dating warning), **Disputes**, **Reconciliation**.
+- **Business details** — the seller's legal details; per-field server errors; only changed fields are sent.
 - **Coupons** — CRUD with type (percent / fixed / free-shipping), value, min spend, scope, validity
   window and usage caps.
 - **Customers** — list + detail (profile, addresses, lifetime value, orders) with block/unblock
@@ -140,7 +151,8 @@ scope but never widens it.
 - **Promotions** — set the storefront hero and curate the featured rail.
 - **Stock Alerts** — back-in-stock subscriber list.
 - **Store Settings** — shipping flat fee + free-shipping threshold, pincode serviceability,
-  fulfillment warehouse, store config (Razorpay key, support contacts, kill switch).
+  fulfillment warehouse, payment and return windows, Razorpay key, kill switch. Only changed fields are
+  sent; risky changes ask first.
 
 ## API client
 
@@ -164,6 +176,7 @@ src/
     ui/        primitives, table, modal, pills, toast, map, filters, logo
     charts/    KPI card + Recharts wrappers
     layout/    AppShell (side nav), PageHeader, route guards, nav config
-  lib/         formatters, order lifecycle, debounce, error helper
+  lib/         formatters, order lifecycle, money parsing, idempotency keys, error helper, action runner
   pages/       one file per screen
+tests/         node:test unit tests for src/lib (`npm test`)
 ```

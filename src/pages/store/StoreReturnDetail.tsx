@@ -690,7 +690,7 @@ function RefundDialog({
             <Button variant="ghost" disabled={busy} onClick={() => setStep('form')}>
               Back
             </Button>
-            <Button disabled={busy} onClick={() => onSubmit(body, fingerprint, est.total_paise)}>
+            <Button disabled={busy || !canReview} onClick={() => onSubmit(body, fingerprint, est.total_paise)}>
               Refund {amountText} to {order?.customer_name?.split(' ')[0] ?? 'customer'}
             </Button>
           </>
@@ -798,6 +798,11 @@ function RefundDialog({
         </div>
       ) : (
         <div className="space-y-3">
+          {!canReview && (
+            <Notice tone="danger">
+              This request changed while the dialog was open: {check.error ?? 'the amount no longer fits.'} Go back to check it.
+            </Notice>
+          )}
           <Facts
             items={[
               { label: 'Customer', value: who },

@@ -100,7 +100,7 @@ export function StoreProductsPage() {
           <Pill tone="success">ready</Pill>
         ) : (
           <span title="HSN code and GST rate are needed before an order with this product can be invoiced">
-            <Pill tone="warning">needs HSN / rate</Pill>
+            <Pill tone="warning">missing</Pill>
           </span>
         ),
     },

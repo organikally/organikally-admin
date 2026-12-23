@@ -82,7 +82,7 @@ export function StoreInvoicesPage() {
       header: 'Number',
       render: (d) => (
         <div>
-          <div className="break-all font-medium tnum">{d.number}</div>
+          <div className="whitespace-nowrap font-medium tnum">{d.number}</div>
           {d.ref_invoice_number && <div className="text-xs text-ink-faint tnum">for {d.ref_invoice_number}</div>}
         </div>
       ),

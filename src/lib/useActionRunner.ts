@@ -7,7 +7,7 @@
 //     nobody knows whether it happened, the screen is reloaded and the person is told.
 import { useCallback, useRef, useState } from 'react';
 import { useToast } from '@/components/ui/Toast';
-import { errorMessage, isConflict, isUnknownOutcome } from '@/lib/errors';
+import { errorMessage, isConflict, isUnknownOutcome, statusMessage } from '@/lib/errors';
 import { HttpError } from '@/api/httpError';
 
 export interface RunOptions<T> {
@@ -53,7 +53,10 @@ export function useActionRunner(onRefresh?: () => void): ActionRunner {
         return result;
       } catch (e) {
         let message = errorMessage(e);
-        const noAnswer = e instanceof HttpError && e.status === 0;
+        // No answer at all, or only a bare gateway error with nothing useful in it: the
+        // action may or may not have happened. A server sentence ("retrying is safe") is kept.
+        const noAnswer =
+          e instanceof HttpError && (e.status === 0 || (e.status >= 500 && message === statusMessage(e.status)));
         if (noAnswer && opts.checkFirst) {
           message =
             'We could not confirm whether this went through. The page has been reloaded: check it before trying again.';

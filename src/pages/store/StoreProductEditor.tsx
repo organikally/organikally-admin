@@ -236,7 +236,7 @@ export function StoreProductEditorPage() {
           <Meta label="List price" value={formatPaise(p.price_paise)} />
           <span className="flex items-center gap-2">
             <span className="text-ink-faint">GST invoice</span>
-            {p.tax_ready ? <Pill tone="success">ready</Pill> : <Pill tone="warning">needs HSN and GST rate</Pill>}
+            {p.tax_ready ? <Pill tone="success">ready</Pill> : <Pill tone="warning">tax details missing</Pill>}
           </span>
         </div>
       )}

@@ -119,12 +119,17 @@ export function RefundDialog({
         </div>
       ) : (
         <div className="space-y-3">
+          {!valid && (
+            <Notice tone="danger">
+              The order changed while this was open: {amountError ?? reasonError}
+            </Notice>
+          )}
           <Facts
             items={[
               { label: 'Customer', value: customerLabel(order) },
               { label: 'Order', value: order.code },
               { label: 'Refund amount', value: <span className="text-base font-semibold">{formatPaise(paise)}</span> },
-              { label: 'Left after this', value: formatPaise(left - paise) },
+              { label: 'Left after this', value: formatPaise(Math.max(0, left - paise)) },
               { label: 'Reason', value: <span className="whitespace-pre-wrap">{trimmedReason}</span> },
             ]}
           />
