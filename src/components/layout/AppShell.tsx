@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import { PanelLeftClose, PanelLeftOpen, LogOut, Store as StoreIcon, Truck } from 'lucide-react';
+import { Menu, PanelLeftClose, PanelLeftOpen, LogOut, Store as StoreIcon, Truck, X } from 'lucide-react';
 import { Wordmark, Mark } from '@/components/ui/Logo';
 import { NotificationBell } from './NotificationBell';
 import { NAV, STORE_NAV } from './nav';
 import type { NavGroup } from './nav';
 import { useAuth } from '@/auth/AuthContext';
-import { can, roleLabel, hasFieldAccess, hasStoreAccess } from '@/auth/rbac';
+import { can, roleLabel, hasFieldAccess, hasStoreAccess, storeHomePath } from '@/auth/rbac';
+import { useAttentionQueue } from '@/lib/useAttentionQueue';
 import type { Capability, Workspace } from '@/auth/rbac';
 import type { Role } from '@/api/types';
 
@@ -17,6 +18,9 @@ export function AppShell() {
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  // On a phone the sidebar is a drawer that opens from the menu button.
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(() => setDrawerOpen(false), [location.pathname]);
 
   // The route is the single source of truth for the active workspace (§7.4).
   const workspace: Workspace = location.pathname.startsWith('/store') ? 'store' : 'field';
@@ -27,6 +31,9 @@ export function AppShell() {
   const fieldAccess = hasFieldAccess(user?.role);
   const storeAccess = hasStoreAccess(user?.role) && storeUiEnabled;
   const showSwitcher = fieldAccess || storeAccess;
+  // Live count of things waiting on a person, shown beside "Needs attention".
+  const attention = useAttentionQueue(storeAccess);
+  const attentionCount = attention.data?.total ?? 0;
 
   const visibleGroups = groups
     .map((g) => ({
@@ -44,15 +51,32 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-dvh h-dvh overflow-hidden bg-paper">
+      {drawerOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-ink/40 lg:hidden"
+          onClick={() => setDrawerOpen(false)}
+          aria-hidden
+        />
+      )}
       {/* Sidebar */}
       <aside
         className={clsx(
           'flex shrink-0 flex-col border-r border-line bg-paper transition-all duration-300 ease-brand',
-          collapsed ? 'w-16' : 'w-60',
+          // Below lg it floats over the page and slides in; from lg it is part of the layout.
+          'fixed inset-y-0 left-0 z-40 w-60 lg:static lg:z-auto',
+          drawerOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
+          collapsed ? 'lg:w-16' : 'lg:w-60',
         )}
       >
         <div className="flex h-14 items-center justify-between border-b border-line px-3">
           {collapsed ? <Mark size={26} /> : <Wordmark />}
+          <button
+            onClick={() => setDrawerOpen(false)}
+            className="grid h-7 w-7 cursor-pointer place-items-center rounded-chip text-ink-faint hover:bg-surface hover:text-ink lg:hidden"
+            aria-label="Close menu"
+          >
+            <X className="h-[18px] w-[18px]" strokeWidth={1.5} />
+          </button>
           <button
             onClick={() => setCollapsed((c) => !c)}
             className="hidden h-7 w-7 cursor-pointer place-items-center rounded-chip text-ink-faint hover:bg-surface hover:text-ink lg:grid"
@@ -91,7 +115,8 @@ export function AppShell() {
                   collapsed={collapsed}
                   icon={StoreIcon}
                   label="Store"
-                  onClick={() => navigate('/store/dashboard')}
+                  badge={attentionCount}
+                  onClick={() => navigate(storeHomePath(user?.role))}
                 />
               )}
             </div>
@@ -139,6 +164,17 @@ export function AppShell() {
                             strokeWidth={1.5}
                           />
                           {!collapsed && <span className="truncate">{item.label}</span>}
+                          {item.badge === 'attention' && attentionCount > 0 && (
+                            <span
+                              className={clsx(
+                                'tnum ml-auto grid h-[18px] min-w-[18px] place-items-center rounded-pill bg-danger px-1 text-[10px] font-semibold leading-none text-paper',
+                                collapsed && 'absolute right-1 top-1 ml-0',
+                              )}
+                              aria-label={`${attentionCount} waiting`}
+                            >
+                              {attentionCount > 99 ? '99+' : attentionCount}
+                            </span>
+                          )}
                         </>
                       )}
                     </NavLink>
@@ -152,8 +188,15 @@ export function AppShell() {
 
       {/* Main */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-paper px-4">
-          <div className="flex items-center gap-2 text-sm text-ink-faint">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-paper px-3 sm:px-4">
+          <button
+            onClick={() => setDrawerOpen(true)}
+            className="grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-pill border border-line bg-paper text-ink-muted hover:bg-surface lg:hidden"
+            aria-label="Open menu"
+          >
+            <Menu className="h-[18px] w-[18px]" strokeWidth={1.5} />
+          </button>
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap text-sm text-ink-faint">
             <span
               className={clsx(
                 'inline-flex items-center gap-1 rounded-pill border px-2 py-0.5 text-[11px] font-semibold',
@@ -170,11 +213,11 @@ export function AppShell() {
               {workspace === 'store' ? 'Store' : 'Field Sales'}
             </span>
             <span aria-hidden className="text-line">/</span>
-            <span className="font-medium text-ink">{user?.name}</span>
-            <span aria-hidden className="text-line">/</span>
-            <span>{user ? roleLabel(user.role) : ''}</span>
+            <span className="hidden truncate font-medium text-ink sm:inline">{user?.name}</span>
+            <span aria-hidden className="hidden text-line sm:inline">/</span>
+            <span className="hidden truncate sm:inline">{user ? roleLabel(user.role) : ''}</span>
             {user && user.territory_ids.length > 0 && (
-              <span className="ml-1 rounded-pill bg-surface px-2 py-0.5 text-[11px] text-ink-muted tnum">
+              <span className="ml-1 hidden rounded-pill bg-surface px-2 py-0.5 text-[11px] text-ink-muted tnum md:inline">
                 {user.territory_ids.length} territory scope
               </span>
             )}
@@ -215,7 +258,7 @@ export function AppShell() {
         </header>
 
         <main className="min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-[1500px] p-4 lg:p-6">
+          <div className="mx-auto max-w-[1500px] p-3 sm:p-4 lg:p-6">
             <Outlet />
           </div>
         </main>
@@ -229,12 +272,14 @@ function WorkspaceTab({
   collapsed,
   icon: Icon,
   label,
+  badge,
   onClick,
 }: {
   active: boolean;
   collapsed: boolean;
   icon: typeof StoreIcon;
   label: string;
+  badge?: number;
   onClick: () => void;
 }) {
   return (
@@ -248,6 +293,11 @@ function WorkspaceTab({
     >
       <Icon className="h-4 w-4 shrink-0" strokeWidth={1.5} />
       {!collapsed && <span className="truncate">{label}</span>}
+      {!!badge && badge > 0 && !collapsed && (
+        <span className="tnum grid h-4 min-w-4 place-items-center rounded-pill bg-danger px-1 text-[10px] font-semibold leading-none text-paper">
+          {badge > 99 ? '99+' : badge}
+        </span>
+      )}
     </button>
   );
 }

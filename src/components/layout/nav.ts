@@ -24,6 +24,15 @@ import {
   Award,
   Send,
   GraduationCap,
+  Siren,
+  Undo2,
+  LifeBuoy,
+  MessageSquareHeart,
+  Mails,
+  FileText,
+  Gavel,
+  Scale,
+  Building2,
 } from 'lucide-react';
 import type { Capability } from '@/auth/rbac';
 
@@ -32,6 +41,8 @@ export interface NavItem {
   label: string;
   icon: LucideIcon;
   caps?: Capability[]; // visible if the role has ANY of these (undefined = always)
+  /** Shows a live count next to the label (see AppShell). */
+  badge?: 'attention';
 }
 
 export interface NavGroup {
@@ -110,6 +121,14 @@ export const STORE_NAV: NavGroup[] = [
   {
     heading: 'Store',
     items: [
+      // First, on purpose: it is the first thing staff see in the store area.
+      {
+        to: '/store/attention',
+        label: 'Needs attention',
+        icon: Siren,
+        caps: ['store_orders_manage'],
+        badge: 'attention',
+      },
       {
         to: '/store/dashboard',
         label: 'Dashboard',
@@ -117,7 +136,24 @@ export const STORE_NAV: NavGroup[] = [
         caps: ['store_analytics_view'],
       },
       { to: '/store/orders', label: 'Orders', icon: ClipboardList, caps: ['store_orders_manage'] },
+      { to: '/store/returns', label: 'Returns', icon: Undo2, caps: ['store_orders_manage'] },
       { to: '/store/products', label: 'Products', icon: ShoppingBag, caps: ['store_products_manage'] },
+    ],
+  },
+  {
+    heading: 'Customer care',
+    items: [
+      { to: '/store/support', label: 'Support tickets', icon: LifeBuoy, caps: ['store_orders_manage'] },
+      { to: '/store/feedback', label: 'Delivery feedback', icon: MessageSquareHeart, caps: ['store_orders_manage'] },
+      { to: '/store/messages', label: 'Message log', icon: Mails, caps: ['store_orders_manage'] },
+    ],
+  },
+  {
+    heading: 'Money & tax',
+    items: [
+      { to: '/store/invoices', label: 'Invoices', icon: FileText, caps: ['store_orders_manage'] },
+      { to: '/store/disputes', label: 'Disputes', icon: Gavel, caps: ['store_orders_manage'] },
+      { to: '/store/reconciliation', label: 'Reconciliation', icon: Scale, caps: ['store_orders_manage'] },
     ],
   },
   {
@@ -147,6 +183,7 @@ export const STORE_NAV: NavGroup[] = [
     heading: 'Administration',
     items: [
       { to: '/store/settings', label: 'Settings', icon: Settings, caps: ['store_settings_manage'] },
+      { to: '/store/business', label: 'Business details', icon: Building2, caps: ['store_settings_manage'] },
       { to: '/store/membership-settings', label: 'Membership', icon: Award, caps: ['store_settings_manage'] },
     ],
   },

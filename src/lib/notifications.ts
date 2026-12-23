@@ -16,7 +16,7 @@
 //
 // A type with no sensible admin destination resolves to `null` and renders as a
 // plain, non-clickable row rather than dumping the user somewhere wrong.
-import { Bell, Boxes, ClipboardList, IndianRupee, ShieldAlert, Store } from 'lucide-react';
+import { Bell, Boxes, ClipboardList, IndianRupee, ShieldAlert, ShoppingBag, Store } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Notification, Role } from '@/api/types';
 import { canAny, FIELD_SALES_CAPS } from '@/auth/rbac';
@@ -25,7 +25,13 @@ import type { Capability } from '@/auth/rbac';
 // Mirrors the <Pill> tone union in @/components/ui/StatusPill.
 type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'brand';
 
-export type NotificationGroup = 'inventory' | 'receivables' | 'orders' | 'outlets' | 'other';
+export type NotificationGroup =
+  | 'inventory'
+  | 'receivables'
+  | 'orders'
+  | 'outlets'
+  | 'store'
+  | 'other';
 
 export interface GroupMeta {
   key: NotificationGroup;
@@ -39,6 +45,7 @@ export const NOTIFICATION_GROUPS: GroupMeta[] = [
   { key: 'receivables', label: 'Receivables', icon: IndianRupee, tone: 'danger' },
   { key: 'orders', label: 'Orders', icon: ClipboardList, tone: 'info' },
   { key: 'outlets', label: 'Outlets & Visits', icon: Store, tone: 'brand' },
+  { key: 'store', label: 'Online store', icon: ShoppingBag, tone: 'warning' },
   { key: 'other', label: 'Other', icon: Bell, tone: 'neutral' },
 ];
 
@@ -56,6 +63,7 @@ export function notificationGroup(type: string): NotificationGroup {
   if (type.startsWith('receivable.')) return 'receivables';
   if (type.startsWith('order.')) return 'orders';
   if (type.startsWith('outlet.') || type.startsWith('visit.')) return 'outlets';
+  if (type.startsWith('store.')) return 'store';
   return 'other';
 }
 
@@ -80,6 +88,20 @@ const TYPE_LABELS: Record<string, string> = {
   'order.submitted': 'Submitted',
   'order.approved': 'Approved',
   'order.invoiced': 'Invoiced',
+  // Online store alerts (COMMERCE_API section 6).
+  'store.order_paid': 'New order',
+  'store.order_cancelled': 'Order cancelled',
+  'store.order_flagged': 'Order needs review',
+  'store.refund_failed': 'Refund failed',
+  'store.return_requested': 'Return request',
+  'store.return_refund_failed': 'Return refund failed',
+  'store.dispute': 'Payment dispute',
+  'store.ticket_opened': 'New support ticket',
+  'store.ticket_reply': 'Customer replied',
+  'store.low_feedback': 'Low delivery rating',
+  'store.low_stock': 'Store low stock',
+  'store.invoice_blocked': 'Invoices waiting',
+  'store.message_failed': 'Message failed',
 };
 
 export function typeLabel(type: string): string {
@@ -95,7 +117,11 @@ export function isUrgent(type: string): boolean {
     type === 'inventory.low_stock' ||
     type === 'receivable.overdue' ||
     type === 'order.credit_hold' ||
-    type === 'visit.flagged_check_in'
+    type === 'visit.flagged_check_in' ||
+    type === 'store.refund_failed' ||
+    type === 'store.return_refund_failed' ||
+    type === 'store.dispute' ||
+    type === 'store.order_flagged'
   );
 }
 
@@ -129,8 +155,93 @@ function idOf(data: Record<string, unknown> | undefined, key: string): string | 
  *   /receivables     RequireCap ['receivables_view']
  *   /orders/:id      RequireCap FIELD_SALES_CAPS
  *   /outlets/:id     RequireCap FIELD_SALES_CAPS
+ *   /store/orders/:id, /store/returns/:id, /store/support/:id, /store/disputes,
+ *   /store/messages, /store/invoices   RequireCap ['store_orders_manage']
+ *   /store/products/:id              RequireCap ['store_products_manage']
  */
+const STORE_ORDERS: Capability[] = ['store_orders_manage'];
+const STORE_PRODUCTS: Capability[] = ['store_products_manage'];
+
+// A store alert carries ids at the top of `data` and a `target {kind, id}`; read
+// either, and never trust a path the server wrote. Ids are looked up, then put
+// into a route that exists here.
+function storeTargetId(data: Record<string, unknown> | undefined, kind: string, key: string): string | null {
+  const direct = idOf(data, key);
+  if (direct) return direct;
+  const t = data?.target;
+  if (t && typeof t === 'object') {
+    const o = t as { kind?: unknown; id?: unknown };
+    if (o.kind === kind && typeof o.id === 'string' && o.id.trim()) return o.id.trim();
+  }
+  return null;
+}
+
+function seg(id: string): string {
+  return encodeURIComponent(id);
+}
+
+function storeCandidates(n: Notification): NotificationTarget[] {
+  const data = n.data;
+  const orderId = storeTargetId(data, 'order', 'order_id');
+  const returnId = storeTargetId(data, 'return', 'return_id');
+  const ticketId = storeTargetId(data, 'ticket', 'ticket_id');
+  const productId = storeTargetId(data, 'product', 'product_id');
+  const messageId = storeTargetId(data, 'message', 'message_id');
+  const order: NotificationTarget[] = orderId
+    ? [{ to: `/store/orders/${seg(orderId)}`, caps: STORE_ORDERS }]
+    : [];
+
+  switch (n.type) {
+    case 'store.return_requested':
+    case 'store.return_refund_failed':
+      return [
+        ...(returnId ? [{ to: `/store/returns/${seg(returnId)}`, caps: STORE_ORDERS }] : []),
+        ...order,
+        { to: '/store/returns', caps: STORE_ORDERS },
+      ];
+    case 'store.ticket_opened':
+    case 'store.ticket_reply':
+      return [
+        ...(ticketId ? [{ to: `/store/support/${seg(ticketId)}`, caps: STORE_ORDERS }] : []),
+        { to: '/store/support', caps: STORE_ORDERS },
+      ];
+    case 'store.dispute':
+      // A dispute on a payment that matches no order has no order to open.
+      return [...order, { to: '/store/disputes', caps: STORE_ORDERS }];
+    case 'store.low_stock':
+      return [
+        ...(productId ? [{ to: `/store/products/${seg(productId)}`, caps: STORE_PRODUCTS }] : []),
+        { to: '/store/stock-alerts', caps: STORE_PRODUCTS },
+      ];
+    case 'store.invoice_blocked':
+      return [{ to: '/store/invoices', caps: STORE_ORDERS }];
+    case 'store.message_failed':
+      return [
+        {
+          to: messageId ? `/store/messages?message=${seg(messageId)}` : '/store/messages?status=failed',
+          caps: STORE_ORDERS,
+        },
+      ];
+    case 'store.order_paid':
+    case 'store.order_cancelled':
+    case 'store.order_flagged':
+    case 'store.refund_failed':
+    case 'store.low_feedback':
+      return [...order, { to: '/store/orders', caps: STORE_ORDERS }];
+    default:
+      break;
+  }
+  // A store alert type added later: open what its target names, else the order.
+  const t = (data?.target as { kind?: unknown } | undefined)?.kind;
+  if (t === 'return' && returnId) return [{ to: `/store/returns/${seg(returnId)}`, caps: STORE_ORDERS }];
+  if (t === 'ticket' && ticketId) return [{ to: `/store/support/${seg(ticketId)}`, caps: STORE_ORDERS }];
+  if (t === 'product' && productId) return [{ to: `/store/products/${seg(productId)}`, caps: STORE_PRODUCTS }];
+  if (t === 'message') return [{ to: '/store/messages', caps: STORE_ORDERS }];
+  return order;
+}
+
 function candidates(n: Notification): NotificationTarget[] {
+  if (n.type.startsWith('store.')) return storeCandidates(n);
   const data = n.data;
   const outletId = idOf(data, 'outlet_id');
   const orderId = idOf(data, 'order_id');

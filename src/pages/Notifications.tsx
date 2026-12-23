@@ -61,7 +61,7 @@ export function NotificationsPage() {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
-  const items = query.data?.items ?? [];
+  const items = useMemo(() => query.data?.items ?? [], [query.data]);
   const unread = query.data?.unread_count ?? 0;
 
   // Type grouping is client-side: the endpoint has no type filter, and the
