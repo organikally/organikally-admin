@@ -35,7 +35,7 @@ export function buildOrderTimeline(o: Source): TimelineItem[] {
       ts: ts(h.at),
       at: h.at,
       title: `Order ${h.status.replace(/_/g, ' ')}`,
-      detail: [h.by ? `by ${h.by}` : null, h.note].filter(Boolean).join(': ') || undefined,
+      detail: [h.by ? `by ${h.by_name ?? h.by}` : null, h.note].filter(Boolean).join(': ') || undefined,
       tone: h.status === 'cancelled' || h.status === 'refunded' || h.status === 'payment_failed' ? 'danger' : h.status === 'delivered' ? 'success' : 'default',
     });
   });

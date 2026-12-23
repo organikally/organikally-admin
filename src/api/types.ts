@@ -888,6 +888,8 @@ export interface StoreStatusEntry {
   status: StoreOrderStatus;
   at: string;
   by: string;
+  /** The staff member's or customer's name, when the server could look it up. */
+  by_name?: string | null;
   note?: string | null;
 }
 
@@ -1473,6 +1475,7 @@ export interface ReturnHistoryEntry {
   status: string;
   at: string;
   by?: string | null;
+  by_name?: string | null;
   note?: string | null;
 }
 

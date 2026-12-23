@@ -336,7 +336,7 @@ export function StoreReturnDetailPage() {
                 key: `${h.status}-${h.at}-${i}`,
                 at: h.at,
                 title: <span className="capitalize">{h.status.replace(/_/g, ' ')}</span>,
-                detail: [h.by ? `by ${h.by}` : null, h.note].filter(Boolean).join(': ') || undefined,
+                detail: [h.by ? `by ${h.by_name ?? h.by}` : null, h.note].filter(Boolean).join(': ') || undefined,
               }))}
             />
           </Card>
