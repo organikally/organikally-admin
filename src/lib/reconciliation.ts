@@ -4,6 +4,7 @@ export const STAT_LABEL: Record<string, string> = {
   orders_paid: 'Orders marked paid',
   refunds_settled: 'Order refunds settled',
   effects_finished: 'Half-finished steps completed',
+  refund_effects_finished: 'Half-finished refund steps completed',
   memberships_activated: 'Memberships activated',
   membership_refunds_settled: 'Membership refunds settled',
   returns_settled: 'Return refunds settled',

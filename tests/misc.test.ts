@@ -109,6 +109,17 @@ test('development message providers are flagged because they reach nobody', () =
   assert.deepEqual(deliveryWarnings(undefined), []);
 });
 
+test('the server\'s own warnings are shown, once, instead of the provider guess', () => {
+  const w = deliveryWarnings({
+    providers: { email: 'console', push: 'expo' },
+    warnings: ['Email is not set up (EMAIL_BACKEND is not resend): customers receive no email.'],
+  });
+  assert.deepEqual(w.map((x) => x.channel), ['server']);
+  assert.match(w[0].text, /customers receive no email/);
+  // an empty list from a healthy server shows nothing extra
+  assert.deepEqual(deliveryWarnings({ providers: { email: 'resend', push: 'expo' }, warnings: [] }), []);
+});
+
 test('reconciliation results become labelled rows', () => {
   const rows = statRows({ orders_paid: 2, refunds_settled: 0, messages_tried: { due: 3, sent: 2, retry: 1, failed: 0, skipped: 0 } });
   assert.deepEqual(rows.map((r) => [r.label, r.changed]), [

@@ -118,8 +118,8 @@ export function StoreMessagesPage() {
         description="Every email, push, SMS and WhatsApp message to a customer is saved here before it is sent, with what it said and whether it arrived."
       />
 
-      {warnings.map((w) => (
-        <Notice key={w.channel} tone="danger" className="mb-3">
+      {warnings.map((w, i) => (
+        <Notice key={`${w.channel}:${i}`} tone="danger" className="mb-3">
           {w.text}
         </Notice>
       ))}

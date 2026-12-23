@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attentionTarget, cappedKinds, kindLabel, sortAttention } from '../src/lib/attention.ts';
+import { attentionTarget, backlogText, cutKinds, kindCountText, kindLabel, sortAttention } from '../src/lib/attention.ts';
 import type { AttentionItem } from '../src/api/types.ts';
 
 const item = (over: Partial<AttentionItem>): AttentionItem => ({
@@ -47,9 +47,21 @@ test('high severity comes first, then the oldest', () => {
   assert.deepEqual(sorted.map((i) => i.entity_id), ['c', 'b', 'd', 'a']);
 });
 
-test('kinds the server may have cut off are flagged', () => {
-  assert.deepEqual(cappedKinds({ refund_failed: 25, dispute: 3, courier_unmatched: 10, message_failed: 24 }).sort(), ['courier_unmatched', 'refund_failed']);
-  assert.deepEqual(cappedKinds({}), []);
+test('a kind with more waiting than listed reads "25 of 140"', () => {
+  const listed = [
+    ...Array.from({ length: 25 }, (_, n) => item({ kind: 'refund_failed', entity_id: `r${n}` })),
+    item({ kind: 'dispute', entity_id: 'd1' }),
+  ];
+  const cut = cutKinds({ refund_failed: 140, dispute: 1 }, listed);
+  assert.deepEqual(cut, [{ kind: 'refund_failed', shown: 25, total: 140 }]);
+  assert.equal(kindCountText('refund_failed', 140, listed), '25 of 140');
+  assert.equal(kindCountText('dispute', 1, listed), '1');
+  assert.deepEqual(cutKinds({}, []), []);
+});
+
+test('the backlog stops being exact at 1000', () => {
+  assert.equal(backlogText(999), '999');
+  assert.equal(backlogText(1000), '1000+');
 });
 
 test('kind names are readable, including ones added later', () => {

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createKeyHolder, isValidRefundKey, shouldKeepKey } from '../src/lib/idempotency.ts';
+import { HttpError } from '../src/api/httpError.ts';
+import { createKeyHolder, failureOf, isValidRefundKey, shouldKeepKey } from '../src/lib/idempotency.ts';
 
 test('a key is kept only when nobody knows what the server did', () => {
   assert.equal(shouldKeepKey({ status: 0 }), true); // offline, dropped, timed out
@@ -16,6 +17,19 @@ test('a clear refusal means a new key next time', () => {
   assert.equal(shouldKeepKey({ status: 404 }), false);
   // Razorpay said no: the same key would just come back as "already failed"
   assert.equal(shouldKeepKey({ status: 502, message: 'Refund rejected by Razorpay: BAD_REQUEST' }), false);
+});
+
+test('the server\'s outcome decides the key, whatever the sentence says', () => {
+  assert.equal(shouldKeepKey({ status: 502, outcome: 'rejected', message: 'something else entirely' }), false);
+  assert.equal(shouldKeepKey({ status: 502, outcome: 'unknown', message: 'Refund rejected by Razorpay' }), true);
+});
+
+test('failureOf reads the status, the sentence and the outcome of an error', () => {
+  const f = failureOf(new HttpError(502, 'Refund rejected by Razorpay: x', 'http', 'rejected'));
+  assert.equal(f.status, 502);
+  assert.equal(f.outcome, 'rejected');
+  assert.match(f.message ?? '', /^Refund rejected by Razorpay/);
+  assert.deepEqual({ ...failureOf(new Error('nothing sent')) }, { status: 0, message: 'nothing sent', outcome: null });
 });
 
 test('the key holder gives the same request the same key', () => {

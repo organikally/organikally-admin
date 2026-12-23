@@ -51,7 +51,7 @@ import { dateTime, formatPaise } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { refundableBalance } from '@/lib/money';
 import { useActionRunner } from '@/lib/useActionRunner';
-import { createKeyHolder, shouldKeepKey } from '@/lib/idempotency';
+import { createKeyHolder, failureOf, shouldKeepKey } from '@/lib/idempotency';
 import {
   STORE_ORDER_FLOW,
   availableStoreActions,
@@ -791,7 +791,9 @@ export function StoreOrderDetailPage() {
           onClose={close}
           onSubmit={(body, fingerprint) => {
             const key = keys.current.keyFor(fingerprint);
-            void runner.run('refund', () => storeApi.orders.refund(id, body, key), {
+            // The amount on the confirmation goes along: if another refund landed since, the server answers 409
+            // and refunds nothing.
+            void runner.run('refund', () => storeApi.orders.refund(id, { ...body, expected_amount_paise: body.amount_paise }, key), {
               inline: true,
               checkFirst: true,
               success: `Refund of ${formatPaise(body.amount_paise)} started with Razorpay.`,
@@ -800,8 +802,7 @@ export function StoreOrderDetailPage() {
                 done(next);
               },
               onError: (e) => {
-                const status = e instanceof HttpError ? e.status : 0;
-                const failure = { status, message: errorMessage(e) };
+                const failure = failureOf(e);
                 keys.current.settle(failure);
                 // A plain Error is our own "nothing was sent"; every other failure with a held key is a
                 // refund that may or may not have happened.
@@ -822,7 +823,13 @@ export function StoreOrderDetailPage() {
           // No key: the server finds the waiting refund itself and finishes that one.
           void runner.run(
             'resume',
-            () => storeApi.orders.refund(id, { amount_paise: pending?.amount_paise, reason: pending?.reason ?? undefined }),
+            () =>
+              storeApi.orders.refund(id, {
+                amount_paise: pending?.amount_paise,
+                reason: pending?.reason ?? undefined,
+                // The amount the person saw on the confirmation.
+                expected_amount_paise: pending?.amount_paise,
+              }),
             { inline: true, checkFirst: true, success: 'Refund resumed.', onSuccess: done },
           )
         }

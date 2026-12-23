@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
-import { storeApi } from '@/api/storeClient';
+import { AWAITING_PAYMENT, storeApi } from '@/api/storeClient';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card } from '@/components/ui/primitives';
 import { Notice } from '@/components/store/ConfirmDialog';
@@ -59,7 +59,7 @@ export function StoreOrdersPage() {
     queryFn: () =>
       storeApi.orders.list({
         q: debouncedQ || undefined,
-        status: (status || undefined) as StoreOrderStatus | undefined,
+        status: (status || undefined) as StoreOrderStatus | typeof AWAITING_PAYMENT | undefined,
         payment_status: (paymentStatus || undefined) as PaymentStatus | undefined,
         from: from || undefined,
         to: to || undefined,
@@ -144,7 +144,11 @@ export function StoreOrdersPage() {
             <Select
               value={status}
               onChange={(v) => { setStatus(v); setPage(1); }}
-              options={ORDER_STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))}
+              options={[
+                // One group for every order still waiting for the customer's money.
+                { value: AWAITING_PAYMENT, label: 'waiting for payment (all)' },
+                ...ORDER_STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, ' ') })),
+              ]}
               placeholder="All statuses"
             />
             <Select

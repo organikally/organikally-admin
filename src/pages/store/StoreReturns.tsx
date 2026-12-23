@@ -68,6 +68,16 @@ export function StoreReturnsPage() {
         </div>
       ),
     },
+    {
+      key: 'customer',
+      header: 'Customer',
+      render: (r) => (
+        <div className="max-w-[14rem]">
+          <div className="truncate">{r.customer_name || '—'}</div>
+          {r.customer_email && <div className="truncate text-xs text-ink-faint">{r.customer_email}</div>}
+        </div>
+      ),
+    },
     { key: 'kind', header: 'Type', render: (r) => <ReturnKindPill kind={r.kind} /> },
     {
       key: 'reason',

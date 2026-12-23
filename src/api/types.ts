@@ -1521,6 +1521,9 @@ export interface StoreReturnAdmin {
   updated_at: string;
   // staff-only
   customer_id?: string;
+  /** Who asked: on the list as well as the single return. `null` when the order is gone. */
+  customer_name?: string | null;
+  customer_email?: string | null;
   admin_note?: string | null;
   received_at?: string | null;
   restock?: boolean;
@@ -1584,6 +1587,8 @@ export interface TicketAdmin {
   customer_name?: string | null;
   order_id?: string | null;
   assigned_to?: string | null;
+  /** The assignee's name. `null` when unassigned or the user no longer exists. */
+  assigned_to_name?: string | null;
   last_customer_message_at?: string | null;
   last_staff_message_at?: string | null;
 }
@@ -1650,7 +1655,7 @@ export interface AttentionItem {
   // webhook_stuck
   can_replay?: boolean;
   attempts?: number;
-  // dispute
+  // dispute: `entity_id` is the dispute's own id, `store_order_id` is the order
   store_order_id?: string | null;
   // message_failed
   channel?: string | null;
@@ -1815,6 +1820,8 @@ export interface MessageStats {
   by_channel: Record<string, Record<string, number>>;
   oldest_pending_at: string | null;
   providers: { email: string; push: string };
+  /** Plain-words problems to fix before customers receive anything (for example "Email is not set up"). */
+  warnings?: string[];
   channels_enabled: { email: boolean; push: boolean; sms: boolean; whatsapp: boolean };
 }
 

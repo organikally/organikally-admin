@@ -15,8 +15,7 @@ import { dateTime, formatPaise } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { refundableBalance } from '@/lib/money';
 import { useActionRunner } from '@/lib/useActionRunner';
-import { createKeyHolder, shouldKeepKey } from '@/lib/idempotency';
-import { assertSameAmount, readAgain } from '@/lib/confirmAmount';
+import { createKeyHolder, failureOf, shouldKeepKey } from '@/lib/idempotency';
 import { unconfirmedRefund } from '@/lib/storeOrderLifecycle';
 import { HttpError } from '@/api/httpError';
 import {
@@ -120,8 +119,8 @@ export function StoreReturnDetailPage() {
   if (!r || !actions) return <LoadingState />;
 
   const o = r.order;
-  const customer = o?.customer_name || order.data?.customer_name || 'the customer';
-  const email = o?.customer_email || order.data?.customer_email || '';
+  const customer = r.customer_name || o?.customer_name || order.data?.customer_name || 'the customer';
+  const email = r.customer_email || o?.customer_email || order.data?.customer_email || '';
   const who = email ? `${customer} (${email})` : customer;
   const unitsLeft = totalRemaining(r.lines);
 
@@ -405,35 +404,10 @@ export function StoreReturnDetailPage() {
           onClose={close}
           onSubmit={(body, fingerprint, expected, exactFigure) => {
             const key = keys.current.keyFor(fingerprint);
-            void runner.run('refund', async () => {
-              // The server prices a return refund from the order's discounts and from the refunds already
-              // made. Read both again and send only if the figure confirmed is still the figure it will use.
-              const [freshRet, freshOrder] = await Promise.all([
-                readAgain(() => ret.refetch()),
-                readAgain(() => order.refetch()),
-              ]);
-              if (unconfirmedRefund(freshOrder.refund_events)) {
-                throw new HttpError(409, 'A refund on this order is waiting for Razorpay\'s answer. Resume it from the order page first.');
-              }
-              const picked = Object.fromEntries(body.lines.map((l) => [l.sku_id, l.qty]));
-              const still = checkSelection(freshRet.lines, picked);
-              if (!still.ok) throw new HttpError(409, still.error ?? 'Those units are no longer available to refund.');
-              const now = exactReturnRefund({
-                lines: freshRet.lines,
-                selection: picked,
-                includeShipping: body.include_shipping,
-                order: freshOrder,
-                refundableBalancePaise: refundableBalance(freshOrder),
-              });
-              if (exactFigure) {
-                if (!now) throw new Error('Could not work the refund out again just before sending. Nothing was sent. Try again.');
-                assertSameAmount(expected, now.total_paise);
-                if (now.over_balance) {
-                  throw new HttpError(409, `That is more than is still refundable on the order (${formatPaise(refundableBalance(freshOrder))}).`);
-                }
-              }
-              return storeApi.returns.refund(r.id, body, key);
-            }, {
+            // When the figure on screen is exact, it goes along as the amount the person confirmed: if the
+            // server would now refund a different amount (another refund landed, the order changed) it answers
+            // 409 and refunds nothing. An "about" figure is not a promise, so none is sent.
+            void runner.run('refund', () => storeApi.returns.refund(r.id, exactFigure ? { ...body, expected_amount_paise: expected } : body, key), {
               inline: true,
               checkFirst: true,
               success: (next) => {
@@ -445,8 +419,7 @@ export function StoreReturnDetailPage() {
                 done(next);
               },
               onError: (e) => {
-                const status = e instanceof HttpError ? e.status : 0;
-                const failure = { status, message: errorMessage(e) };
+                const failure = failureOf(e);
                 keys.current.settle(failure);
                 // Our own refusals (409, plain Error) sent nothing. Any other failure with a held key may have moved money.
                 if (e instanceof HttpError && shouldKeepKey(failure)) setRefundUnsure(true);

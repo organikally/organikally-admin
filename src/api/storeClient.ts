@@ -153,8 +153,12 @@ export const storeReviews = {
 };
 
 // ---------- Orders & fulfillment (store_orders_manage, §6.2) ----------
+/** The order-list group for every order still waiting for the customer's money. */
+export const AWAITING_PAYMENT = 'awaiting_payment' as const;
+
 export interface StoreOrderListQuery {
-  status?: StoreOrderStatus;
+  /** An exact status, or `awaiting_payment` (pending_payment, created and payment_failed together). */
+  status?: StoreOrderStatus | typeof AWAITING_PAYMENT;
   payment_status?: PaymentStatus;
   q?: string;
   customer_id?: string;
@@ -211,7 +215,7 @@ export const storeOrders = {
   // it out to resume a refund whose answer was lost: the server finds it itself.
   refund: (
     id: string,
-    body: { amount_paise?: number; reason?: string },
+    body: { amount_paise?: number; reason?: string; expected_amount_paise?: number },
     refundKey?: string,
   ) =>
     request<StoreOrderAdmin>(`${P}/orders/${id}/refund`, {
@@ -250,6 +254,8 @@ export interface ReturnRefundBody {
   lines?: { sku_id: string; qty: number }[];
   include_shipping?: boolean;
   reason?: string;
+  /** The amount the person confirmed on screen. A different amount is a 409 and nothing is refunded. */
+  expected_amount_paise?: number;
 }
 
 export const storeReturns = {
@@ -443,6 +449,16 @@ export const storeSkus = (q?: {
 export const storeWarehouses = () =>
   request<{ items: StoreWarehouseOption[] }>(`${P}/warehouses`);
 
+/** Active staff who can work on store orders and tickets (id, name, role only). For the assignee picker. */
+export interface StoreStaffOption {
+  id: string;
+  name: string;
+  role: string;
+}
+
+export const storeStaff = (q?: { q?: string }) =>
+  request<{ items: StoreStaffOption[] }>(`${P}/staff`, { query: q });
+
 // ============================================================================
 // Organikaly Club — Membership, Coins Wallet & Push (MEMBERSHIP_CONTRACT §8)
 // Mounted under /admin/store/**; each op reuses an existing store cap (no new
@@ -576,6 +592,7 @@ export const storeApi = {
   media: storeMedia,
   skus: storeSkus,
   warehouses: storeWarehouses,
+  staff: storeStaff,
   memberships: storeMemberships,
   membershipPlans: storeMembershipPlans,
   wallets: storeWallets,

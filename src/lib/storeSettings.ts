@@ -1,6 +1,7 @@
 // The operational store settings form (COMMERCE_API 2.8, STORE_CONTRACT 6.6): reading
 // what a person typed without sending NaN, 0 or a whole record back to the server.
 import type { ServiceabilityMode, StoreConfig, StoreConfigInput } from '@/api/types';
+import { formatPaise } from '@/lib/format';
 import { paiseToInput, parseRupees } from '@/lib/money';
 
 export interface SettingsForm {
@@ -51,10 +52,16 @@ function wholeNumber(raw: string, min: number, max: number, what: string): { val
   return { value: n };
 }
 
-function rupeesAllowZero(raw: string, what: string): { value?: number; error?: string } {
+// The server refuses a flat fee over ₹1,00,000 and a free-shipping threshold over ₹1,00,00,000 (422).
+export const MAX_FLAT_FEE_PAISE = 10_000_000;
+export const MAX_FREE_THRESHOLD_PAISE = 1_000_000_000;
+
+function rupeesAllowZero(raw: string, what: string, maxPaise: number): { value?: number; error?: string } {
   if (raw.trim() === '' || /^0+(\.0{0,2})?$/.test(raw.trim())) return { value: 0 };
   const p = parseRupees(raw);
-  return p.ok ? { value: p.paise } : { error: `${what}: ${p.error}` };
+  if (!p.ok) return { error: `${what}: ${p.error}` };
+  if (p.paise > maxPaise) return { error: `${what} cannot be more than ${formatPaise(maxPaise)}.` };
+  return { value: p.paise };
 }
 
 /** Razorpay key ids look like rzp_live_xxx or rzp_test_xxx. Blank clears it. */
@@ -98,11 +105,11 @@ export function buildSettingsPatch(
     else if (rw.value !== base.return_window_hours) patch.return_window_hours = rw.value;
   }
 
-  const fee = rupeesAllowZero(form.flat_fee, 'Shipping fee');
+  const fee = rupeesAllowZero(form.flat_fee, 'Shipping fee', MAX_FLAT_FEE_PAISE);
   if (fee.error) errors.flat_fee = fee.error;
   else if (fee.value !== base.flat_fee_paise) patch.flat_fee_paise = fee.value;
 
-  const free = rupeesAllowZero(form.free_threshold, 'Free-shipping threshold');
+  const free = rupeesAllowZero(form.free_threshold, 'Free-shipping threshold', MAX_FREE_THRESHOLD_PAISE);
   if (free.error) errors.free_threshold = free.error;
   else if (free.value !== base.free_shipping_threshold_paise) patch.free_shipping_threshold_paise = free.value;
 

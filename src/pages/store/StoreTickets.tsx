@@ -65,7 +65,11 @@ export function StoreTicketsPage() {
         <div>
           <div className="flex items-center gap-1.5">
             <span className="font-medium tnum">{t.code}</span>
-            {t.assigned_to && user && t.assigned_to === user.id && <Pill tone="brand">yours</Pill>}
+            {t.assigned_to && user && t.assigned_to === user.id ? (
+              <Pill tone="brand">yours</Pill>
+            ) : t.assigned_to ? (
+              <Pill tone="neutral">{t.assigned_to_name || 'a former colleague'}</Pill>
+            ) : null}
           </div>
           <div className="line-clamp-1 break-words">{t.subject}</div>
           {t.last_message && (

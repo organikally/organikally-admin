@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowLeft, Lock, Send, UserCheck, UserX } from 'lucide-react';
+import { ArrowLeft, Lock, Send, UserCheck } from 'lucide-react';
 import { storeApi } from '@/api/storeClient';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button, Card, CardHeader, ErrorState, Field, LoadingState, Spinner } from '@/components/ui/primitives';
@@ -42,6 +42,13 @@ export function StoreTicketDetailPage() {
     staleTime: 0,
   });
   const runner = useActionRunner(() => void ticket.refetch());
+  // Colleagues a ticket can be handed to. A store-only role cannot read the full user list; this lookup is theirs.
+  const staff = useQuery({
+    queryKey: ['store', 'staff'],
+    queryFn: () => storeApi.staff(),
+    enabled: canAct,
+    staleTime: 5 * 60_000,
+  });
 
   const [body, setBody, clearBody] = useDraft(`ticket.${id}`);
   const [internal, setInternal] = useState(false);
@@ -68,6 +75,12 @@ export function StoreTicketDetailPage() {
   const isClosed = t.status === 'closed';
   const mine = !!user && t.assigned_to === user.id;
   const who = t.customer_name || 'the customer';
+  // The name comes with the ticket; "A colleague" only when that person has since left.
+  const assigneeName = t.assigned_to_name || 'A colleague (no longer on the team)';
+  const staffList = staff.data?.items ?? [];
+  const assignable = t.assigned_to && !staffList.some((m) => m.id === t.assigned_to)
+    ? [{ id: t.assigned_to, name: assigneeName, role: '' }, ...staffList]
+    : staffList;
 
   function send() {
     if (!check.ok) return;
@@ -132,7 +145,7 @@ export function StoreTicketDetailPage() {
 
   function assign(userId: string | null) {
     void runner.run('assign', () => storeApi.tickets.assign(t.id, userId), {
-      success: userId ? 'Assigned to you.' : 'Unassigned.',
+      success: !userId ? 'Unassigned.' : userId === user?.id ? 'Assigned to you.' : 'Assigned.',
       onSuccess: refreshed,
     });
   }
@@ -312,16 +325,30 @@ export function StoreTicketDetailPage() {
               />
               <Row label="Last customer message" value={t.last_customer_message_at ? fromNow(t.last_customer_message_at) : '—'} />
               <Row label="Last staff reply" value={t.last_staff_message_at ? fromNow(t.last_staff_message_at) : '—'} />
-              <Row label="Assigned" value={mine ? 'You' : t.assigned_to ? 'A colleague' : 'Nobody'} />
+              <Row label="Assigned" value={mine ? 'You' : t.assigned_to ? assigneeName : 'Nobody'} />
             </dl>
             {canAct && (
               <div className="mt-3 space-y-2 border-t border-line pt-3">
-                {mine ? (
-                  <Button variant="secondary" className="w-full" disabled={runner.isBusy} onClick={() => assign(null)}>
-                    <UserX className="h-4 w-4" strokeWidth={1.5} />
-                    Unassign
-                  </Button>
-                ) : (
+                <Field label="Assigned to" hint={staff.isError ? 'Could not load your colleagues. You can still assign it to yourself.' : undefined}>
+                  <select
+                    className="input"
+                    value={t.assigned_to ?? ''}
+                    disabled={runner.isBusy || staff.isLoading}
+                    onChange={(e) => {
+                      const next = e.target.value || null;
+                      if (next !== (t.assigned_to ?? null)) assign(next);
+                    }}
+                  >
+                    <option value="">Nobody</option>
+                    {assignable.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                        {m.id === user?.id ? ' (you)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {!mine && (
                   <Button variant="secondary" className="w-full" disabled={runner.isBusy || !user} onClick={() => user && assign(user.id)}>
                     <UserCheck className="h-4 w-4" strokeWidth={1.5} />
                     {t.assigned_to ? 'Take over' : 'Assign to me'}

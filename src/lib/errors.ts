@@ -1,4 +1,5 @@
 import { HttpError } from '@/api/httpError';
+import { formatPaise } from '@/lib/format';
 
 // Server messages that are only an HTTP reason phrase, not a sentence a person
 // can act on. They are replaced by the status-based wording below.
@@ -23,6 +24,7 @@ const GENERIC_DETAILS = new Set([
 
 const FIELD_LABELS: Record<string, string> = {
   amount_paise: 'Amount',
+  expected_amount_paise: 'Confirmed amount',
   reason: 'Reason',
   note: 'Note',
   body: 'Message',
@@ -49,6 +51,7 @@ const FIELD_LABELS: Record<string, string> = {
   flat_fee_paise: 'Flat shipping fee',
   free_shipping_threshold_paise: 'Free-shipping threshold',
   low_stock_threshold: 'Low-stock threshold',
+  serviceability_mode: 'Delivery area',
   place_of_supply_state_code: 'State code',
   // seller details (PATCH /settings/business)
   legal_name: 'Legal name',
@@ -112,10 +115,25 @@ interface ValidationItem {
   msg?: string;
 }
 
+/** Fields whose numbers the server counts in paise but a person reads in rupees. */
+const PAISE_FIELDS = new Set(['flat_fee_paise', 'free_shipping_threshold_paise', 'amount_paise', 'expected_amount_paise']);
+
+/**
+ * Staff read rupees, the server sentences sometimes count paise ("Refund of 50000 paise exceeds ... 46900 paise").
+ * Every "<digits> paise" in a sentence becomes its rupee figure.
+ */
+export function rupeesInSentence(text: string): string {
+  return text.replace(/\b(\d+)\s+paise\b/gi, (_m, n: string) => formatPaise(Number(n)));
+}
+
 function validationLine(d: ValidationItem): string {
   const last = d.loc?.length ? String(d.loc[d.loc.length - 1]) : '';
   const label = last && last !== 'body' ? fieldLabel(last) : '';
-  const msg = d.msg ?? 'is not valid';
+  // The server's own checks say "Value error, must be between 0 and 10000000".
+  let msg = (d.msg ?? 'is not valid').replace(/^Value error,\s*/i, '');
+  if (PAISE_FIELDS.has(last)) {
+    msg = msg.replace(/between (\d+) and (\d+)/i, (_m, a: string, b: string) => `between ${formatPaise(Number(a))} and ${formatPaise(Number(b))}`);
+  }
   return label ? `${label}: ${msg}` : msg;
 }
 
@@ -143,7 +161,9 @@ export function errorMessage(e: unknown): string {
     if (e.status === 0) return statusMessage(0);
     const d = e.detail;
     if (typeof d === 'string') {
-      return d.trim() && !isGeneric(d) ? d : statusMessage(e.status);
+      const sentence = d.trim() && !isGeneric(d) ? rupeesInSentence(d) : statusMessage(e.status);
+      if (!e.outcome) return sentence;
+      return `${/[.!?]$/.test(sentence.trim()) ? sentence.trim() : `${sentence.trim()}.`} ${REFUND_NEXT_STEP[e.outcome]}`;
     }
     if (Array.isArray(d)) {
       const lines = (d as ValidationItem[]).map(validationLine).filter(Boolean);
@@ -163,6 +183,18 @@ export function errorMessage(e: unknown): string {
     return e.message || 'Something unexpected went wrong.';
   }
   return 'Something unexpected went wrong.';
+}
+
+/** What to do next after a refund `502`, told apart by the server's `outcome` (COMMERCE_API 2.1). */
+const REFUND_NEXT_STEP = {
+  rejected: 'Nothing was refunded. Fix what Razorpay objected to, then try again.',
+  unknown:
+    'The refund may still have gone through. Do not start another one: check the refunds on this page, and resume the one that is waiting.',
+} as const;
+
+/** The server refused a refund because the amount confirmed on screen is no longer the amount it would refund. */
+export function isAmountChanged(e: unknown): boolean {
+  return e instanceof HttpError && e.status === 409 && typeof e.detail === 'string' && /amount changed since you confirmed/i.test(e.detail);
 }
 
 /** The server refused because the record changed since the page loaded. */

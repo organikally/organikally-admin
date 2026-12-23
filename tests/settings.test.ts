@@ -97,6 +97,12 @@ test('a free threshold of zero is allowed and a bad one is refused', () => {
   assert.match(buildSettingsPatch(cfg, { ...toSettingsForm(cfg), flat_fee: '-5' }).errors.flat_fee ?? '', /negative/);
 });
 
+test('a fee or threshold over the server\'s limit is refused before sending', () => {
+  assert.match(buildSettingsPatch(cfg, { ...toSettingsForm(cfg), flat_fee: '100000.01' }).errors.flat_fee ?? '', /cannot be more than ₹1,00,000\.00/);
+  assert.deepEqual(buildSettingsPatch(cfg, { ...toSettingsForm(cfg), flat_fee: '100000' }).patch, { flat_fee_paise: 10_000_000 });
+  assert.deepEqual(buildSettingsPatch(cfg, { ...toSettingsForm(cfg), free_threshold: '10000000' }).patch, { free_shipping_threshold_paise: 1_000_000_000 });
+});
+
 test('the Razorpay key must look like a key; blank clears it', () => {
   assert.match(buildSettingsPatch(cfg, { ...toSettingsForm(cfg), razorpay_key_id: 'live_key' }).errors.razorpay_key_id ?? '', /looks like rzp_live/);
   assert.deepEqual(buildSettingsPatch(cfg, { ...toSettingsForm(cfg), razorpay_key_id: '' }).patch, { razorpay_key_id: null });

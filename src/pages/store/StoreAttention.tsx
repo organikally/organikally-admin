@@ -11,7 +11,7 @@ import { fromNow } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { useActionRunner } from '@/lib/useActionRunner';
 import { useAttentionQueue } from '@/lib/useAttentionQueue';
-import { attentionTarget, cappedKinds, kindLabel, sortAttention } from '@/lib/attention';
+import { attentionTarget, backlogText, cutKinds, kindCountText, kindLabel, sortAttention } from '@/lib/attention';
 import { useAuth } from '@/auth/AuthContext';
 import type { AttentionItem, AttentionSeverity } from '@/api/types';
 import clsx from 'clsx';
@@ -47,7 +47,8 @@ export function StoreAttentionPage() {
     () => Object.entries(data?.counts ?? {}).sort((a, b) => b[1] - a[1]),
     [data],
   );
-  const capped = useMemo(() => cappedKinds(data?.counts ?? {}), [data]);
+  const cut = useMemo(() => cutKinds(data?.counts ?? {}, data?.items ?? []), [data]);
+  const anyHidden = cut.length > 0;
   const sevCounts = useMemo(() => {
     const c: Record<string, number> = { high: 0, medium: 0, low: 0 };
     for (const i of all) c[i.severity] = (c[i.severity] ?? 0) + 1;
@@ -101,7 +102,9 @@ export function StoreAttentionPage() {
 
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {SEVERITIES.map((s) => {
-              const n = s.value ? sevCounts[s.value] ?? 0 : all.length;
+              // "All" is the real backlog. A severity count can only be read from the listed items, so it
+              // carries a "+" while some items are not listed.
+              const n = s.value ? `${sevCounts[s.value] ?? 0}${anyHidden ? '+' : ''}` : backlogText(data?.total ?? all.length);
               return (
                 <button
                   key={s.label}
@@ -124,19 +127,20 @@ export function StoreAttentionPage() {
               onChange={(e) => setKind(e.target.value)}
               aria-label="Filter by kind"
             >
-              <option value="">All kinds ({all.length})</option>
-              {kinds.map(([k, n]) => (
+              <option value="">All kinds ({backlogText(data?.total ?? all.length)})</option>
+              {kinds.map(([k]) => (
                 <option key={k} value={k}>
-                  {kindLabel(k)} ({n})
+                  {kindLabel(k)} ({kindCountText(k, data?.counts[k] ?? 0, data?.items ?? [])})
                 </option>
               ))}
             </select>
           </div>
 
-          {capped.length > 0 && (
+          {cut.length > 0 && (
             <Notice tone="info" className="mb-3">
-              The server shows at most a set number of items of each kind. There may be more than are listed for:{' '}
-              {capped.map(kindLabel).join(', ')}. Clear the ones shown and refresh.
+              Only the first items of each kind are listed. Still waiting:{' '}
+              {cut.map((c) => `${kindLabel(c.kind)} (${c.shown} of ${backlogText(c.total)})`).join(', ')}. Clear the ones
+              shown and refresh to see the next ones.
             </Notice>
           )}
 

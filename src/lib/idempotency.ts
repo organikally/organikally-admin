@@ -4,6 +4,18 @@
 // dropped, the server crashed) and REPLACED when the answer was a clear refusal
 // (a reused key would just return the old refusal, or "already failed").
 
+import { HttpError } from '@/api/httpError';
+import { errorMessage } from '@/lib/errors';
+
+/** The facts about a failed refund attempt that decide whether its key is kept. */
+export function failureOf(e: unknown): FailureLike {
+  return {
+    status: e instanceof HttpError ? e.status : 0,
+    message: errorMessage(e),
+    outcome: e instanceof HttpError ? e.outcome : null,
+  };
+}
+
 /** Razorpay's rule for the key: 10 or more characters, letters, digits, - and _. */
 export function isValidRefundKey(key: string): boolean {
   return /^[A-Za-z0-9_-]{10,}$/.test(key);
@@ -12,6 +24,8 @@ export function isValidRefundKey(key: string): boolean {
 export interface FailureLike {
   status: number;
   message?: string;
+  /** The server's own word on a refund 502 (COMMERCE_API 2.1). Preferred over reading the sentence. */
+  outcome?: 'rejected' | 'unknown' | null;
 }
 
 /**
@@ -19,8 +33,11 @@ export interface FailureLike {
  * retry cannot refund twice. Drop it (false) when the server clearly refused.
  */
 export function shouldKeepKey(f: FailureLike): boolean {
+  if (f.outcome === 'rejected') return false; // Razorpay refused: nothing exists there, a new key is needed
+  if (f.outcome === 'unknown') return true; // the answer was lost: the refund may exist
   if (f.status === 0) return true; // offline, dropped, timed out
   if (f.status === 408 || f.status === 429) return true; // never reached the refund step
+  // An older server sends no `outcome`: fall back to the sentence.
   if (f.status === 502 && /rejected by razorpay/i.test(f.message ?? '')) return false;
   if (f.status >= 500) return true; // the server may have got as far as Razorpay
   return false; // 4xx: refused; the request did nothing

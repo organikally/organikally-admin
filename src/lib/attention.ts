@@ -70,17 +70,39 @@ export function sortAttention(items: AttentionItem[]): AttentionItem[] {
   });
 }
 
-/** The server returns at most this many items of one kind (10 for unknown courier scans). */
+/** The server lists at most this many items of one kind (10 for unknown courier scans). */
 export const ATTENTION_PER_KIND_CAP = 25;
-const KIND_CAP: Record<string, number> = { courier_unmatched: 10 };
+/** `counts` and `total` are the real backlog, exact up to this many per kind. */
+export const ATTENTION_COUNT_LIMIT = 1000;
 
-export function kindCap(kind: string): number {
-  return KIND_CAP[kind] ?? ATTENTION_PER_KIND_CAP;
+/** A backlog figure as a person reads it: "140", or "1000+" once the server stops counting. */
+export function backlogText(n: number): string {
+  return n >= ATTENTION_COUNT_LIMIT ? `${ATTENTION_COUNT_LIMIT}+` : String(n);
 }
 
-/** Kinds whose list may be cut off by the server's per-kind cap. */
-export function cappedKinds(counts: Record<string, number>): string[] {
+export interface CutKind {
+  kind: string;
+  /** Items of this kind in the list. */
+  shown: number;
+  /** The real backlog of this kind. */
+  total: number;
+}
+
+/**
+ * Kinds whose backlog is bigger than the list the server sent ("25 of 140"). The counts are the real
+ * backlog; the items are cut per kind.
+ */
+export function cutKinds(counts: Record<string, number>, items: Pick<AttentionItem, 'kind'>[]): CutKind[] {
+  const shown: Record<string, number> = {};
+  for (const i of items) shown[i.kind] = (shown[i.kind] ?? 0) + 1;
   return Object.entries(counts)
-    .filter(([k, n]) => n >= kindCap(k))
-    .map(([k]) => k);
+    .filter(([k, n]) => n > (shown[k] ?? 0))
+    .map(([kind, total]) => ({ kind, shown: shown[kind] ?? 0, total }))
+    .sort((a, b) => b.total - a.total);
+}
+
+/** "25 of 140" for a cut kind, plain "3" otherwise. */
+export function kindCountText(kind: string, total: number, items: Pick<AttentionItem, 'kind'>[]): string {
+  const shown = items.filter((i) => i.kind === kind).length;
+  return total > shown ? `${shown} of ${backlogText(total)}` : backlogText(total);
 }

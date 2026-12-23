@@ -1,7 +1,7 @@
 // Low-level HTTP core. Single place that knows about base URL, auth header,
 // error envelope (§1) and idempotency keys.
 import type { ApiError } from './types';
-import { HttpError } from './httpError';
+import { HttpError, outcomeFrom } from './httpError';
 
 export { HttpError };
 
@@ -138,7 +138,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   if (!res.ok) {
     const detail =
       (data as ApiError | undefined)?.detail ?? res.statusText ?? 'Request failed';
-    throw new HttpError(res.status, detail);
+    throw new HttpError(res.status, detail, 'http', outcomeFrom(data));
   }
 
   return data as T;
