@@ -180,7 +180,7 @@ export function StoreOrdersPage() {
               <Download className="h-4 w-4" strokeWidth={1.5} />
               Export orders
             </Button>
-            <Button variant="secondary" onClick={() => navigate('/store/orders/pick-list?status=paid')}>
+            <Button variant="secondary" onClick={() => navigate('/store/orders/pick-list?status=to_pack')}>
               <ListChecks className="h-4 w-4" strokeWidth={1.5} />
               Pick list: all paid
             </Button>
