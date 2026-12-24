@@ -77,7 +77,7 @@ export function StoreShipmentsPage() {
       header: 'Order',
       render: (r) => (
         <div>
-          <Link className="font-medium tnum text-gold-ink hover:underline" to={`/store/orders/${r.order_id}`} onClick={(e) => e.stopPropagation()}>
+          <Link className="whitespace-nowrap font-medium tnum text-gold-ink hover:underline" to={`/store/orders/${r.order_id}`} onClick={(e) => e.stopPropagation()}>
             {r.code}
           </Link>
           <div className="text-xs text-ink-faint">
@@ -97,7 +97,7 @@ export function StoreShipmentsPage() {
         </div>
       ),
     },
-    { key: 'awb', header: 'AWB', render: (r) => (r.awb ? <span className="tnum break-all text-xs">{r.awb}</span> : <span className="text-ink-faint">none yet</span>) },
+    { key: 'awb', header: 'AWB', render: (r) => (r.awb ? <span className="tnum whitespace-nowrap text-xs">{r.awb}</span> : <span className="text-ink-faint">none yet</span>) },
     {
       key: 'state',
       header: 'Where it is',
