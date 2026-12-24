@@ -79,6 +79,8 @@ test('booking advice tells the person what to press', () => {
 
 test('courier errors keep the courier wording and add the usual cause', () => {
   assert.match(plainCourierError('Shiprocket said: low wallet balance (350)') ?? '', /recharge/);
+  const said = 'The Shiprocket wallet is below the minimum balance. Recharge the wallet, then resume the booking.';
+  assert.equal(plainCourierError(said), said); // no second copy of the same advice
   assert.equal(plainCourierError('Courier is busy'), 'Courier is busy');
   assert.equal(plainCourierError(null), null);
 });

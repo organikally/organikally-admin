@@ -121,6 +121,7 @@ export function plainCourierError(message: string | null | undefined): string | 
   if (!message) return null;
   const m = message.trim();
   if (/wallet|balance|recharge/i.test(m)) {
+    if (/recharge/i.test(m) && /resume/i.test(m)) return m; // the server already said it
     return `${m} The Shiprocket wallet may be low: recharge it in the Shiprocket panel, then press Resume booking.`;
   }
   if (/pickup location|warehouse/i.test(m) && /not|invalid|unknown|missing/i.test(m)) {
