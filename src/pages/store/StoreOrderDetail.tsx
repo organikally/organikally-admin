@@ -16,6 +16,7 @@ import {
   RotateCw,
   Truck,
   Undo2,
+  XCircle,
 } from 'lucide-react';
 import { storeApi } from '@/api/storeClient';
 import { newIdempotencyKey } from '@/api/http';
@@ -30,18 +31,19 @@ import {
   Pill,
   RefundStatusPill,
   ReturnStatusPill,
-  ShipmentStatusPill,
   StoreOrderStatusPill,
 } from '@/components/ui/StatusPill';
 import { DataTable } from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
 import { ConfirmDialog, Notice } from '@/components/store/ConfirmDialog';
+import { ShipmentCard } from '@/components/store/ShipmentCard';
 import { Timeline } from '@/components/store/Timeline';
 import type { TimelineItem } from '@/components/store/Timeline';
 import { DocumentButton } from '@/components/store/DocumentButton';
 import { MessageDetailModal } from '@/components/store/MessageDetailModal';
 import {
   BookCourierDialog,
+  CancelBookingDialog,
   CancelDialog,
   InvoiceDialog,
   MarkReturnedDialog,
@@ -69,11 +71,11 @@ import { channelLabel } from '@/lib/messages';
 import { reasonLabel } from '@/lib/storeReturns';
 import { useAuth } from '@/auth/AuthContext';
 import { useToast } from '@/components/ui/Toast';
-import { isSafeHttpUrl } from '@/lib/openDocument';
+import { openFreshLink } from '@/lib/openDocument';
 import { settlementLabel, settlementTone } from '@/lib/commerce';
 import type { StoreLineItem, StoreOrderAdmin, StoreOrderStatus } from '@/api/types';
 
-type Dialog = null | 'ship' | 'book' | 'cancel' | 'refund' | 'resume' | 'returned' | 'resolve' | 'invoice' | 'email';
+type Dialog = null | 'ship' | 'book' | 'cancelbook' | 'cancel' | 'refund' | 'resume' | 'returned' | 'resolve' | 'invoice' | 'email';
 
 // Orders that have a parcel to pack: the packing slip and label make sense from payment onwards.
 const NO_PARCEL = new Set(['created', 'pending_payment', 'payment_failed', 'cancelled', 'refunded']);
@@ -171,7 +173,9 @@ export function StoreOrderDetailPage() {
     if (!actions || busyNow || dialog === null) return;
     const gone =
       (dialog === 'ship' && !actions.ship.allowed) ||
-      (dialog === 'book' && !actions.bookCourier.allowed) ||
+      // A failed booking leaves the order packed with a booking to resume: the window stays open on its error.
+      (dialog === 'book' && !actions.bookCourier.allowed && !actions.resumeBooking.allowed) ||
+      (dialog === 'cancelbook' && !actions.cancelBooking.allowed) ||
       (dialog === 'cancel' && !actions.cancel.allowed) ||
       (dialog === 'refund' && !actions.refund.allowed) ||
       (dialog === 'resume' && !actions.resumeRefund.allowed) ||
@@ -219,6 +223,23 @@ export function StoreOrderDetailPage() {
   ];
 
   const busy = runner.isBusy;
+
+  // Shiprocket gives a link to its own label. Delhivery gives data, printed on its own page.
+  function openCourierLabel() {
+    if (o?.courier_provider === 'delhivery') {
+      navigate(`/store/orders/${id}/courier-label?print=1`);
+      return;
+    }
+    void openFreshLink(async () => {
+      const r = await storeApi.orders.courierLabel(id);
+      if (!r.label_url) throw new Error('The courier has no label for this parcel yet.');
+      return r.label_url;
+    })
+      .then((r) => {
+        if (!r.opened) toast.info('Your browser blocked the new tab. Use the courier label link on this page.');
+      })
+      .catch((e) => toast.error(errorMessage(e)));
+  }
 
   return (
     <div>
@@ -270,6 +291,18 @@ export function StoreOrderDetailPage() {
                   <Button variant="secondary" disabled={busy} onClick={() => setDialog('book')}>
                     <Truck className="h-4 w-4" strokeWidth={1.5} />
                     Book courier
+                  </Button>
+                )}
+                {actions.resumeBooking.allowed && (
+                  <Button variant="secondary" disabled={busy} onClick={() => setDialog('book')}>
+                    <RotateCw className="h-4 w-4" strokeWidth={1.5} />
+                    Resume booking
+                  </Button>
+                )}
+                {actions.cancelBooking.allowed && (
+                  <Button variant="ghost" disabled={busy} onClick={() => setDialog('cancelbook')}>
+                    <XCircle className="h-4 w-4" strokeWidth={1.5} />
+                    Cancel booking
                   </Button>
                 )}
                 {actions.deliver.allowed && (
@@ -594,60 +627,23 @@ export function StoreOrderDetailPage() {
             </dl>
           </Card>
 
-          <Card>
-            <CardHeader title="Shipment and tracking" />
-            <dl className="space-y-2 text-sm">
-              <Row label="Status" value={<ShipmentStatusPill status={o.shipment?.status ?? 'pending'} />} />
-              <Row label="Courier" value={o.shipment?.courier ?? '—'} />
-              <Row label="AWB" value={<Mono>{o.shipment?.awb ?? '—'}</Mono>} />
-              <Row
-                label="Tracking page"
-                value={
-                  o.shipment?.tracking_url && /^https?:\/\//i.test(o.shipment.tracking_url) ? (
-                    <a href={o.shipment.tracking_url} target="_blank" rel="noreferrer noopener" className="text-gold-ink hover:underline">
-                      Open
-                    </a>
-                  ) : (
-                    '—'
-                  )
-                }
-              />
-              {o.shipment?.tracking_status && (
-                <Row
-                  label="Courier says"
-                  value={
-                    <span className="break-words">
-                      {o.shipment.tracking_status}
-                      {o.shipment.last_tracking_at && <span className="block text-xs font-normal text-ink-faint">{dateTime(o.shipment.last_tracking_at)}</span>}
-                    </span>
-                  }
-                />
-              )}
-              <Row label="Shipped" value={o.shipment?.shipped_at ? dateTime(o.shipment.shipped_at) : '—'} />
-              <Row label="Delivered" value={o.shipment?.delivered_at ? dateTime(o.shipment.delivered_at) : '—'} />
-              {o.shipment?.returned_at && <Row label="Came back" value={dateTime(o.shipment.returned_at)} />}
-              {o.courier_provider && o.courier_provider !== 'manual' && <Row label="Booked with" value={o.courier_provider} />}
-              {o.courier_label_url && isSafeHttpUrl(o.courier_label_url) && (
-                <Row
-                  label="Courier label"
-                  value={
-                    <a className="text-gold-ink underline" href={o.courier_label_url} target="_blank" rel="noopener noreferrer">
-                      Open
-                    </a>
-                  }
-                />
-              )}
-            </dl>
-            {o.shipment?.tracking_stage === 'rto' && (
-              <Notice className="mt-3">The courier is sending this parcel back. The order is flagged for a person to decide on a refund.</Notice>
-            )}
-            {o.shipment?.tracking_stage === 'undelivered' && (
-              <Notice className="mt-3">The courier could not deliver this parcel. Chase the courier or contact the customer.</Notice>
-            )}
-            {actions.bookCourier.why && o.status === 'packed' && !o.shipment?.awb && (
-              <p className="mt-2 text-xs text-ink-faint">{actions.bookCourier.why}</p>
-            )}
-          </Card>
+          <ShipmentCard
+            o={o}
+            actions={actions}
+            canOrders={canOrders}
+            busy={busy}
+            refreshing={runner.busy === 'refresh'}
+            onRefresh={() =>
+              void runner.run('refresh', () => storeApi.orders.refreshTracking(id), {
+                success: (next) => {
+                  const n = next.refresh?.scans ?? 0;
+                  return n > 0 ? `${n} new scan${n === 1 ? '' : 's'} from the courier.` : 'The courier has nothing new.';
+                },
+                onSuccess: done,
+              })
+            }
+            onLabel={openCourierLabel}
+          />
 
           {o.settlement && (
             <Card>
@@ -802,7 +798,26 @@ export function StoreOrderDetailPage() {
             void runner.run('book', () => storeApi.orders.bookCourier(id, w), {
               inline: true,
               checkFirst: true,
-              success: 'Courier booked. The order is shipped.',
+              success: (next) =>
+                next.booking && next.booking.state !== 'booked'
+                  ? 'The parcel is booked and shipped, but the last steps are not finished. Resume the booking.'
+                  : 'Courier booked. The order is shipped.',
+              onSuccess: done,
+            })
+          }
+        />
+      )}
+      {dialog === 'cancelbook' && (
+        <CancelBookingDialog
+          order={o}
+          busy={busy}
+          error={runner.error}
+          onClose={close}
+          onSubmit={(reason) =>
+            void runner.run('cancelbook', () => storeApi.orders.cancelBooking(id, reason), {
+              inline: true,
+              checkFirst: true,
+              success: 'Booking cancelled. The order is back to packed.',
               onSuccess: done,
             })
           }

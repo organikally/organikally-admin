@@ -38,11 +38,14 @@ import type {
   AttentionResponse,
   AttentionSeverity,
   BusinessSettings,
+  CourierLabel,
   CourierStatus,
   DisputeAdmin,
   FeedbackAdmin,
   FeedbackStats,
   InvoiceIssued,
+  ShipmentList,
+  ShipmentQuery,
   InvoiceListQuery,
   InvoiceReadiness,
   IssuePendingResult,
@@ -267,6 +270,17 @@ export const storeOrders = {
       body: weight_grams === undefined ? {} : { weight_grams },
       timeoutMs: 60_000,
     }),
+  // Cancels the booking with the courier. Only before pickup. The order goes back to packed.
+  cancelBooking: (id: string, reason?: string) =>
+    request<StoreOrderAdmin>(`${P}/orders/${id}/cancel-booking`, {
+      method: 'POST',
+      body: reason ? { reason } : {},
+      timeoutMs: 60_000,
+    }),
+  // Asks the parcel's own courier for its latest scans now.
+  refreshTracking: (id: string) =>
+    request<StoreOrderAdmin>(`${P}/orders/${id}/refresh-tracking`, { method: 'POST', timeoutMs: 60_000 }),
+  courierLabel: (id: string) => request<CourierLabel>(`${P}/orders/${id}/courier-label`, { timeoutMs: 60_000 }),
   shippingWeight: (id: string) => request<ShippingWeight>(`${P}/orders/${id}/shipping-weight`),
   packingSlip: (id: string) => request<PackingSlip>(`${P}/orders/${id}/packing-slip`),
   label: (id: string) => request<ParcelLabel>(`${P}/orders/${id}/label`),
@@ -292,6 +306,11 @@ export const storeOrders = {
       body: place_of_supply_state_code ? { place_of_supply_state_code } : {},
       timeoutMs: 60_000,
     }),
+};
+
+// ---------- Shipments: every parcel at a glance ----------
+export const storeShipments = {
+  list: (q?: ShipmentQuery) => request<ShipmentList>(`${P}/shipments`, { query: { ...q } }),
 };
 
 // ---------- Returns and replacements (store_orders_manage, COMMERCE_API 2.2) ----------
@@ -733,6 +752,7 @@ export const storeApi = {
   recipes: storeRecipes,
   reviews: storeReviews,
   orders: storeOrders,
+  shipments: storeShipments,
   returns: storeReturns,
   tickets: storeTickets,
   feedback: storeFeedback,

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { storeApi } from '@/api/storeClient';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { CourierSettingsCard } from '@/components/store/CourierSettingsCard';
 import { WarehouseDialog } from '@/components/store/StockDialogs';
 import { Button, Card, CardHeader, ErrorState, Field, LoadingState, Spinner } from '@/components/ui/primitives';
 import { ConfirmDialog, Notice } from '@/components/store/ConfirmDialog';
@@ -25,6 +26,11 @@ export function StoreSettingsPage() {
     queryKey: ['store', 'warehouses', 'for-settings'],
     queryFn: storeApi.warehouses,
     staleTime: 5 * 60_000,
+  });
+  const courierStatus = useQuery({
+    queryKey: ['store', 'courier'],
+    queryFn: storeApi.attention.courier,
+    staleTime: 60_000,
   });
   const runner = useActionRunner(() => void query.refetch());
 
@@ -80,6 +86,8 @@ export function StoreSettingsPage() {
         setBase(saved);
         setForm(toSettingsForm(saved));
         void qc.invalidateQueries({ queryKey: ['store', 'business'] });
+        void qc.invalidateQueries({ queryKey: ['store', 'courier'] });
+        void qc.invalidateQueries({ queryKey: ['store', 'health-checks'] });
       },
     });
   }
@@ -97,7 +105,7 @@ export function StoreSettingsPage() {
     <div>
       <PageHeader
         title="Store settings"
-        description="Shipping, serviceability, the payment and return windows, and the fulfillment warehouse. Changes are audited. The seller's legal details are under Business details."
+        description="Shipping, the courier, serviceability, the payment and return windows, and the fulfillment warehouse. Changes are audited. The seller's legal details are under Business details."
         actions={
           <Button disabled={!dirty || hasErrors || runner.isBusy} onClick={onSaveClick}>
             {runner.isBusy && <Spinner className="text-ink" />}
@@ -258,6 +266,8 @@ export function StoreSettingsPage() {
           </p>
         </Card>
 
+        <CourierSettingsCard form={form} errors={errors} show={show} update={update} status={courierStatus} />
+
         <Card className="xl:col-span-2">
           <CardHeader title="Pincode serviceability" subtitle="Which delivery pincodes may check out" />
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -302,7 +312,7 @@ export function StoreSettingsPage() {
         onConfirm={save}
         busy={runner.isBusy}
         error={runner.error}
-        acknowledge="I understand this affects every customer straight away."
+        acknowledge="I understand this takes effect straight away."
       >
         <ul className="space-y-2">
           {risky.map((r) => (

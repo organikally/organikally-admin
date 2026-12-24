@@ -12,6 +12,7 @@ import type { HealthItem } from '@/api/commerceTypes';
 const FIX: Record<string, { to: string; label: string }> = {
   warehouse: { to: '/store/settings', label: 'Choose the warehouse' },
   serviceable_pincodes: { to: '/store/settings', label: 'Set the pincodes' },
+  courier: { to: '/store/settings', label: 'Open courier settings' },
   seller_details: { to: '/store/business', label: 'Fill in business details' },
 };
 

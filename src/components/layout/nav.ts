@@ -36,6 +36,7 @@ import {
   ClipboardCheck,
   ShieldCheck,
   Landmark,
+  Truck,
 } from 'lucide-react';
 import type { Capability } from '@/auth/rbac';
 
@@ -139,6 +140,7 @@ export const STORE_NAV: NavGroup[] = [
         caps: ['store_analytics_view'],
       },
       { to: '/store/orders', label: 'Orders', icon: ClipboardList, caps: ['store_orders_manage'] },
+      { to: '/store/shipments', label: 'Shipments', icon: Truck, caps: ['store_orders_manage'] },
       { to: '/store/returns', label: 'Returns', icon: Undo2, caps: ['store_orders_manage'] },
       { to: '/store/products', label: 'Products', icon: ShoppingBag, caps: ['store_products_manage'] },
       { to: '/store/stock', label: 'Stock', icon: Warehouse, caps: ['store_products_manage'] },

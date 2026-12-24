@@ -9,6 +9,7 @@ import { Barcode, PrintSheet } from '@/components/store/PrintSheet';
 import { errorMessage } from '@/lib/errors';
 import { dateTime } from '@/lib/format';
 import { isSafeHttpUrl } from '@/lib/openDocument';
+import { slipPackages } from '@/lib/courier';
 import type { DeliveryAddress } from '@/api/commerceTypes';
 
 function Address({ a, big }: { a: DeliveryAddress; big?: boolean }) {
@@ -130,6 +131,69 @@ export function PackingSlipPage() {
 // ---------------------------------------------------------------------------
 // Parcel label (A6)
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Delhivery packing slip (its own data, printed here)
+// ---------------------------------------------------------------------------
+
+export function CourierSlipPage() {
+  const { id = '' } = useParams();
+  const [params] = useSearchParams();
+  const q = useQuery({
+    queryKey: ['store', 'order', id, 'courier-label'],
+    queryFn: () => storeApi.orders.courierLabel(id),
+    staleTime: 0,
+    retry: false,
+  });
+  const d = q.data;
+  const link = d?.label_url && isSafeHttpUrl(d.label_url) ? d.label_url : null;
+  const packages = d ? slipPackages(d.data) : [];
+  return (
+    <div>
+      <PageHeader title="Courier packing slip" description="The courier's own slip for this parcel. Prints on A6." actions={<BackLink id={id} />} />
+      {q.isLoading ? (
+        <LoadingState />
+      ) : q.isError && !d ? (
+        <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
+      ) : d && link ? (
+        <Notice tone="info">
+          The courier made a label for this parcel.{' '}
+          <a className="font-semibold underline" href={link} target="_blank" rel="noopener noreferrer">
+            Open the courier label
+          </a>
+        </Notice>
+      ) : d && packages.length === 0 ? (
+        <EmptyState title="The courier has no slip for this parcel yet" hint="Try again in a few minutes, or print the address label from the order page." />
+      ) : d ? (
+        <PrintSheet paper="A6" ready autoPrint={params.get('print') === '1'} previewWidth="400px">
+          <div style={{ fontFamily: 'system-ui, sans-serif' }} className="space-y-4">
+            {packages.map((p, i) => (
+              <div key={`${p.title}-${i}`} className="space-y-2" style={i > 0 ? { pageBreakBefore: 'always' } : undefined}>
+                <div className="text-[10px] font-bold uppercase tracking-widest">Delhivery</div>
+                {p.awb && (
+                  <div>
+                    <Barcode value={p.awb} height={44} />
+                    <div className="mt-0.5 text-center text-xs font-bold tabular-nums tracking-widest">{p.awb}</div>
+                  </div>
+                )}
+                <table className="w-full text-[11px] leading-snug">
+                  <tbody>
+                    {p.lines.map((l) => (
+                      <tr key={l.label}>
+                        <td className="w-2/5 pr-2 align-top font-bold">{l.label}</td>
+                        <td className="break-words align-top">{l.value}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ))}
+          </div>
+        </PrintSheet>
+      ) : null}
+    </div>
+  );
+}
 
 export function LabelPage() {
   const { id = '' } = useParams();

@@ -64,3 +64,26 @@ export function buildOrderTimeline(o: Source): TimelineItem[] {
   items.sort((a, b) => b.ts - a.ts);
   return items.map(({ ts: _ts, ...rest }) => rest);
 }
+
+/** The courier's own scans only: what it said, where, and when. Newest first. */
+export function buildScanList(o: Pick<StoreOrderAdmin, 'tracking_events'>): TimelineItem[] {
+  const ts = (at: string | null | undefined) => {
+    const t = at ? Date.parse(at) : NaN;
+    return Number.isNaN(t) ? 0 : t;
+  };
+  return (o.tracking_events ?? [])
+    .map((t, i) => ({
+      key: `scan-${i}-${t.at}`,
+      ts: ts(t.at),
+      at: t.at,
+      title: t.status,
+      detail: [t.stage ? STAGE_LABEL[t.stage] : null, t.location].filter(Boolean).join(' · ') || undefined,
+      tone: (t.stage === 'delivered'
+        ? 'success'
+        : t.stage === 'rto' || t.stage === 'undelivered' || t.stage === 'cancelled'
+          ? 'warning'
+          : 'info') as TimelineItem['tone'],
+    }))
+    .sort((a, b) => b.ts - a.ts)
+    .map(({ ts: _ts, ...rest }) => rest);
+}

@@ -18,6 +18,7 @@ export const ATTENTION_KIND_LABEL: Record<string, string> = {
   low_feedback: 'Low rating',
   shipment_delayed: 'Shipment delayed',
   membership_flagged: 'Membership payment',
+  booking_incomplete: 'Courier booking not finished',
   courier_unmatched: 'Unknown courier scan',
 };
 

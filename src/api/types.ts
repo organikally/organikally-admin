@@ -988,6 +988,13 @@ export interface StoreOrderAdmin extends StoreOrderView {
   /** Only on GET /orders/{id}: what an uploaded Razorpay settlement report says about this payment. */
   settlement?: import('./commerceTypes').OrderSettlement | null;
   courier_label_url?: string | null;
+  /** The courier booking, when one was started. */
+  booking?: CourierBooking | null;
+  parcel_state?: ParcelState | (string & Record<never, never>) | null;
+  can_resume_booking?: boolean;
+  can_cancel_booking?: boolean;
+  /** Only on the answer to refresh-tracking: how many new scans came in. */
+  refresh?: { scans: number };
 }
 
 // ---------- coupons (§4.4) ----------
@@ -1079,6 +1086,14 @@ export interface StoreConfig {
   return_window_hours?: number;
   /** Grams added to the items' weight when a courier is booked (0 to 5,000, default 100). */
   packaging_allowance_grams?: number;
+  /** The courier used for NEW bookings right now (the choice, or the server's fallback). */
+  courier_provider?: CourierName | null;
+  /** The choice saved in these settings. null = never chosen, the server's fallback is used. */
+  courier_provider_setting?: CourierName | null;
+  /** Parcel box in cm, sent to the courier (1 to 150 each). */
+  box_length_cm?: number;
+  box_breadth_cm?: number;
+  box_height_cm?: number;
   /** Seller details for GST invoices (COMMERCE_API 2.8). */
   business?: BusinessSettings;
 }
@@ -1100,6 +1115,10 @@ export interface StoreConfigInput {
   payment_ttl_min?: number;
   return_window_hours?: number;
   packaging_allowance_grams?: number;
+  courier_provider?: CourierName | '' | null;
+  box_length_cm?: number;
+  box_breadth_cm?: number;
+  box_height_cm?: number;
 }
 
 export interface BusinessProblem {
@@ -1655,6 +1674,7 @@ export type AttentionKind =
   | 'low_feedback'
   | 'shipment_delayed'
   | 'membership_flagged'
+  | 'booking_incomplete'
   | 'courier_unmatched';
 
 export interface AttentionItem {
@@ -1692,11 +1712,127 @@ export interface ReplayResult {
   store_order_id?: string | null;
 }
 
+export type CourierName = 'manual' | 'shiprocket' | 'delhivery';
+
+export interface CourierProviderStatus {
+  name: CourierName | (string & Record<never, never>);
+  label: string;
+  /** Every credential this courier needs is on the server. */
+  configured: boolean;
+  /** The names of the server settings still empty. Names only, never values. */
+  missing: string[];
+  selectable: boolean;
+  active: boolean;
+  /** null for the manual courier, which has no webhook. */
+  webhook_token_set: boolean | null;
+  webhook_path: string | null;
+  webhook_header: string | null;
+}
+
 export interface CourierStatus {
-  provider: string;
+  /** The courier used for new bookings. */
+  provider: CourierName | (string & Record<never, never>);
+  provider_source?: 'settings' | 'env' | 'default';
+  provider_setting?: CourierName | null;
+  env_fallback?: CourierName;
+  /** A courier was chosen but its credentials are missing, so parcels are booked by hand. */
+  selected_but_unconfigured?: boolean;
+  providers?: CourierProviderStatus[];
   shiprocket_selected: boolean;
   shiprocket_configured: boolean;
   tracking_webhook_token_set: boolean;
+}
+
+// ---------- courier booking and parcels ----------
+export type BookingState = 'in_progress' | 'booked' | 'partial' | 'failed' | 'cancelling';
+
+/** What staff see of a courier booking. `pending` are the steps still to do. */
+export interface CourierBooking {
+  provider: CourierName | (string & Record<never, never>);
+  state: BookingState | (string & Record<never, never>);
+  reference?: string | null;
+  done: string[];
+  pending: string[];
+  failed_step?: string | null;
+  error?: string | null;
+  started_at?: string | null;
+  updated_at?: string | null;
+  /** A run that has not moved for 2 minutes. */
+  stuck?: boolean;
+}
+
+/** The finer parcel state, for staff only. */
+export type ParcelState =
+  | 'pickup_pending'
+  | 'pickup_exception'
+  | 'picked_up'
+  | 'in_transit'
+  | 'exception'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'undelivered'
+  | 'rto'
+  | 'lost'
+  | 'cancelled';
+
+export type ShipmentFilter =
+  | 'waiting_pickup'
+  | 'in_transit'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'delivery_failed'
+  | 'returning'
+  | 'booking_incomplete';
+
+export interface ShipmentRow {
+  order_id: string;
+  code: string;
+  customer_name?: string | null;
+  city?: string | null;
+  pincode?: string | null;
+  provider?: CourierName | (string & Record<never, never>) | null;
+  courier?: string | null;
+  awb?: string | null;
+  tracking_url?: string | null;
+  order_status: StoreOrderStatus;
+  shipment_status?: ShipmentStatus | null;
+  parcel_state?: ParcelState | (string & Record<never, never>) | null;
+  tracking_status?: string | null;
+  tracking_stage?: CourierStage;
+  last_tracking_at?: string | null;
+  shipped_at?: string | null;
+  /** No scan for too long (48 hours unless the server says otherwise). */
+  stale: boolean;
+  needs_reconciliation: boolean;
+  booking?: Pick<CourierBooking, 'provider' | 'state' | 'failed_step' | 'error' | 'pending' | 'stuck'> | null;
+}
+
+export interface ShipmentList {
+  items: ShipmentRow[];
+  total: number;
+  page: number;
+  page_size: number;
+  counts: Partial<Record<ShipmentFilter, number>>;
+  stale_hours: number;
+}
+
+export interface ShipmentQuery {
+  filter?: ShipmentFilter;
+  awb?: string;
+  q?: string;
+  provider?: CourierName;
+  stale?: boolean;
+  page?: number;
+  page_size?: number;
+}
+
+/** Shiprocket answers a link. Delhivery answers the packing-slip data to print. */
+export interface CourierLabel {
+  provider: CourierName | (string & Record<never, never>);
+  awb: string;
+  label_url: string | null;
+  data?: unknown;
+  stale?: boolean;
 }
 
 // ---------- disputes and reconciliation (2.5) ----------

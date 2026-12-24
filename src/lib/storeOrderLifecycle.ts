@@ -39,6 +39,11 @@ export interface OrderFacts {
   shipment?: { status?: ShipmentStatus; awb?: string | null } | null;
   invoice?: { status?: string } | null;
   replacement_of_return_id?: string | null;
+  /** The courier the parcel was booked with (never changes after booking). */
+  courier_provider?: string | null;
+  booking?: { state?: string | null } | null;
+  can_resume_booking?: boolean;
+  can_cancel_booking?: boolean;
 }
 
 export interface ActionState {
@@ -51,6 +56,9 @@ export interface StoreOrderActions {
   pack: ActionState;
   ship: ActionState;
   bookCourier: ActionState;
+  resumeBooking: ActionState;
+  cancelBooking: ActionState;
+  refreshTracking: ActionState;
   deliver: ActionState;
   cancel: ActionState;
   refund: ActionState;
@@ -135,6 +143,12 @@ export function availableStoreActions(
   const bookCourier: ActionState =
     o.status !== 'packed'
       ? no('Pack the order first.')
+      : o.booking
+        ? no(
+            o.can_resume_booking
+              ? 'A courier booking was started for this order. Resume it or cancel it.'
+              : 'A courier booking is already running or waiting for this order.',
+          )
       : o.shipment?.awb
         ? no('This order already has an AWB.')
         : ctx.courierManual
@@ -144,6 +158,30 @@ export function availableStoreActions(
             : moneyBlock
               ? no(moneyBlock)
               : yes;
+
+  // The courier that started a booking finishes it, even when another courier is chosen today.
+  const resumeBooking: ActionState = o.can_resume_booking
+    ? cancelBlock && o.status === 'packed'
+      ? no(cancelBlock)
+      : moneyBlock && o.status === 'packed'
+        ? no(moneyBlock)
+        : yes
+    : no('No unfinished courier booking.');
+
+  const cancelBooking: ActionState = o.can_cancel_booking
+    ? yes
+    : o.booking
+      ? no('A booking can only be cancelled before the courier picks the parcel up, and not while it is running.')
+      : no('No courier booking to cancel.');
+
+  const refreshTracking: ActionState =
+    o.status !== 'shipped'
+      ? no('Only a shipped parcel has tracking.')
+      : !o.shipment?.awb
+        ? no('This order has no AWB yet.')
+        : !o.courier_provider || o.courier_provider === 'manual'
+          ? no('This parcel was shipped by hand: there is no courier here to ask.')
+          : yes;
 
   const deliver: ActionState = o.status === 'shipped' ? yes : no('Only a shipped order can be delivered.');
 
@@ -189,7 +227,7 @@ export function availableStoreActions(
   else if (cancelling) generateInvoice = no('This order is being cancelled.');
   else generateInvoice = yes;
 
-  return { pack, ship, bookCourier, deliver, cancel, refund, resumeRefund, markReturned, generateInvoice };
+  return { pack, ship, bookCourier, resumeBooking, cancelBooking, refreshTracking, deliver, cancel, refund, resumeRefund, markReturned, generateInvoice };
 }
 
 /**

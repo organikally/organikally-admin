@@ -71,6 +71,8 @@ const StoreSetupPage = lazy(() => import('@/pages/store/StoreSetup').then((m) =>
 const StoreSettlementsPage = lazy(() => import('@/pages/store/StoreSettlements').then((m) => ({ default: m.StoreSettlementsPage })));
 const StorePrivacyRequestsPage = lazy(() => import('@/pages/store/StorePrivacyRequests').then((m) => ({ default: m.StorePrivacyRequestsPage })));
 const StorePrivacyDetailPage = lazy(() => import('@/pages/store/StorePrivacyDetail').then((m) => ({ default: m.StorePrivacyDetailPage })));
+const StoreShipmentsPage = lazy(() => import('@/pages/store/StoreShipments').then((m) => ({ default: m.StoreShipmentsPage })));
+const CourierSlipPage = lazy(() => import('@/pages/store/StorePrint').then((m) => ({ default: m.CourierSlipPage })));
 const PackingSlipPage = lazy(() => import('@/pages/store/StorePrint').then((m) => ({ default: m.PackingSlipPage })));
 const LabelPage = lazy(() => import('@/pages/store/StorePrint').then((m) => ({ default: m.LabelPage })));
 const PickListPage = lazy(() => import('@/pages/store/StorePrint').then((m) => ({ default: m.PickListPage })));
@@ -319,6 +321,14 @@ function AuthedRoutes() {
         }
       />
       <Route
+        path="store/shipments"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <StoreShipmentsPage />
+          </RequireCap>
+        }
+      />
+      <Route
         path="store/orders/:id"
         element={
           <RequireCap caps={['store_orders_manage']}>
@@ -548,6 +558,14 @@ function AuthedRoutes() {
         element={
           <RequireCap caps={['store_orders_manage']}>
             <PackingSlipPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/orders/:id/courier-label"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <CourierSlipPage />
           </RequireCap>
         }
       />

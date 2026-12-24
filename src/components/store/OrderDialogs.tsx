@@ -15,6 +15,7 @@ import { Link } from 'react-router-dom';
 import { STORE_ACTION_NOTE } from '@/lib/storeOrderLifecycle';
 import { useAuth } from '@/auth/AuthContext';
 import { customerLabel } from '@/lib/customerLabel';
+import { bookingStepLabel, providerShort } from '@/lib/courier';
 
 interface Common {
   order: StoreOrderAdmin;
@@ -328,55 +329,79 @@ export function BookCourierDialog({
   error,
   onClose,
   onSubmit,
-}: Common & { provider: string; onSubmit: (weightGrams: number) => void }) {
+}: Common & { provider: string; onSubmit: (weightGrams?: number) => void }) {
+  // A booking that stopped halfway is finished by the courier that started it, even if another courier is chosen today.
+  const resuming = !!order.booking && !!order.can_resume_booking;
+  const bk = order.booking ?? null;
+  const courierName = resuming && bk ? bk.provider : provider;
+  // Once the courier has the order, its weight is fixed: asking for a new one would change nothing.
+  const weightFixed = resuming && !!bk && bk.done.includes('create');
   // The server works out a starting weight: pack weights times quantities plus the packaging allowance.
   const suggestion = useQuery({
     queryKey: ['store', 'order', order.id, 'shipping-weight'],
     queryFn: () => storeApi.orders.shippingWeight(order.id),
     staleTime: 0,
     retry: false,
+    enabled: !weightFixed,
   });
   const [weight, setWeight] = useState('');
   const [typed, setTyped] = useState(false);
   useEffect(() => {
     if (!typed && suggestion.data) setWeight(String(suggestion.data.suggested_weight_grams));
   }, [suggestion.data, typed]);
-  const problem = weightProblem(weight, 50, 30000);
+  const problem = weightFixed ? null : weightProblem(weight, 50, 30000);
   const w = Number(weight);
   const s = suggestion.data;
+  const waiting = !weightFixed && suggestion.isLoading;
   return (
     <ConfirmDialog
       open
-      title="Book a courier pickup"
-      confirmLabel="Book courier and ship"
+      title={resuming ? 'Resume the courier booking' : 'Book a courier pickup'}
+      confirmLabel={resuming ? 'Resume booking' : 'Book courier and ship'}
       onClose={onClose}
-      onConfirm={() => onSubmit(w)}
+      onConfirm={() => onSubmit(weightFixed ? undefined : w)}
       busy={busy}
       error={error}
-      disabled={!!problem || suggestion.isLoading}
+      disabled={!!problem || waiting}
       facts={[
-        { label: 'Courier service', value: provider },
+        { label: 'Courier service', value: providerShort(courierName) },
         { label: 'Order', value: order.code },
         { label: 'Deliver to', value: `${order.shipping_address?.city ?? ''} ${order.shipping_address?.pincode ?? ''}`.trim() || '—' },
+        ...(resuming && bk
+          ? [
+              { label: 'Already done', value: bk.done.length ? bk.done.map(bookingStepLabel).join(', ') : 'Nothing yet' },
+              { label: 'Still to do', value: bk.pending.length ? bk.pending.map(bookingStepLabel).join(', ') : '—' },
+            ]
+          : []),
       ]}
     >
-      <p>
-        This books the parcel with the courier, gets its AWB and marks the order shipped. The customer is told. It cannot
-        be undone from here; a booking made by mistake has to be cancelled with the courier.
-      </p>
-      <Field label="Parcel weight (grams)" hint="Between 50 and 30,000.">
-        <input
-          className="input tnum"
-          inputMode="numeric"
-          value={weight}
-          disabled={suggestion.isLoading}
-          placeholder={suggestion.isLoading ? 'Working out the weight…' : ''}
-          onChange={(e) => {
-            setTyped(true);
-            setWeight(e.target.value.replace(/[^\d]/g, ''));
-          }}
-        />
-      </Field>
+      {resuming ? (
+        <p>
+          This carries on from where the booking stopped. Steps that already worked are not repeated, so the courier does not get a
+          second parcel for this order.
+          {order.status === 'packed' ? ' When the AWB is given, the order is marked shipped and the customer is told once.' : ''}
+        </p>
+      ) : (
+        <p>
+          This books the parcel with the courier, gets its AWB and marks the order shipped. The customer is told. Before the courier
+          picks the parcel up it can be cancelled from this page with Cancel booking.
+        </p>
+      )}
+      {!weightFixed && (
+        <Field label="Parcel weight (grams)" hint="Between 50 and 30,000.">
+          <input
+            className="input tnum"
+            inputMode="numeric"
+            value={weight}
+            disabled={suggestion.isLoading}
+            placeholder={suggestion.isLoading ? 'Working out the weight…' : ''}
+            onChange={(e) => {
+              setTyped(true);
+              setWeight(e.target.value.replace(/[^\d]/g, ''));
+            }}
+          />
+        </Field>
+      )}
       {s && (
         <p className="text-xs text-ink-faint">
           {s.basis === 'items'
@@ -389,10 +414,54 @@ export function BookCourierDialog({
       {s && s.products_without_weight.length > 0 && (
         <Notice tone="warning">Weight is missing for: {s.products_without_weight.join(', ')}. Check the weight before booking, and enter pack weights on the products.</Notice>
       )}
-      {suggestion.isError && (
+      {suggestion.isError && !weightFixed && (
         <Notice tone="warning">The suggested weight could not be worked out. Type the weight of the parcel.</Notice>
       )}
       {weight !== '' && problem && <p className="text-xs text-danger">{problem}</p>}
+    </ConfirmDialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Cancel the courier booking (before pickup)
+// ---------------------------------------------------------------------------
+
+export function CancelBookingDialog({
+  order,
+  busy,
+  error,
+  onClose,
+  onSubmit,
+}: Common & { onSubmit: (reason?: string) => void }) {
+  const [reason, setReason] = useState('');
+  const trimmed = reason.trim();
+  const shipped = order.status === 'shipped';
+  return (
+    <ConfirmDialog
+      open
+      title="Cancel the courier booking"
+      confirmLabel="Cancel booking"
+      danger
+      onClose={onClose}
+      onConfirm={() => onSubmit(trimmed || undefined)}
+      busy={busy}
+      error={error}
+      disabled={trimmed.length > 300}
+      facts={[
+        { label: 'Order', value: order.code },
+        { label: 'Courier service', value: providerShort(order.booking?.provider ?? order.courier_provider) },
+        { label: 'AWB', value: order.shipment?.awb ?? 'none yet' },
+      ]}
+    >
+      <p>
+        The booking is cancelled with the courier. The order goes back to packed, so you can book again with either courier.
+        {shipped ? ' The customer was already told this parcel shipped; when you book again they get a new message with the new AWB.' : ''}
+      </p>
+      <p>This only works before the courier has picked the parcel up. After that, the courier has to bring it back.</p>
+      <Field label="Reason (optional)" hint="Kept in the audit log.">
+        <textarea className="input h-16 py-2" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
+      {trimmed.length > 300 && <p className="text-xs text-danger">Keep it under 300 characters.</p>}
     </ConfirmDialog>
   );
 }

@@ -1,6 +1,6 @@
 // The operational store settings form (COMMERCE_API 2.8, STORE_CONTRACT 6.6): reading
 // what a person typed without sending NaN, 0 or a whole record back to the server.
-import type { ServiceabilityMode, StoreConfig, StoreConfigInput } from '@/api/types';
+import type { CourierName, ServiceabilityMode, StoreConfig, StoreConfigInput } from '@/api/types';
 import { formatPaise } from '@/lib/format';
 import { paiseToInput, parseRupees } from '@/lib/money';
 
@@ -17,7 +17,15 @@ export interface SettingsForm {
   pincodes: string;
   prefixes: string;
   razorpay_key_id: string;
+  /** The courier for new bookings: manual, shiprocket or delhivery. */
+  courier_provider: string;
+  box_length_cm: string;
+  box_breadth_cm: string;
+  box_height_cm: string;
 }
+
+export const BOX_FIELDS = ['box_length_cm', 'box_breadth_cm', 'box_height_cm'] as const;
+export type BoxField = (typeof BOX_FIELDS)[number];
 
 export function splitList(raw: string): string[] {
   return raw
@@ -40,6 +48,10 @@ export function toSettingsForm(c: StoreConfig): SettingsForm {
     pincodes: (c.serviceable_pincodes ?? []).join('\n'),
     prefixes: (c.serviceable_pincode_prefixes ?? []).join('\n'),
     razorpay_key_id: c.razorpay_key_id ?? '',
+    courier_provider: c.courier_provider ?? '',
+    box_length_cm: c.box_length_cm === undefined ? '' : String(c.box_length_cm),
+    box_breadth_cm: c.box_breadth_cm === undefined ? '' : String(c.box_breadth_cm),
+    box_height_cm: c.box_height_cm === undefined ? '' : String(c.box_height_cm),
   };
 }
 
@@ -143,6 +155,24 @@ export function buildSettingsPatch(
   if (keyProblem) errors.razorpay_key_id = keyProblem;
   else if (key !== (base.razorpay_key_id ?? '')) patch.razorpay_key_id = key === '' ? null : key;
 
+  // The courier. The form starts on the courier in use; the server does not pin it when it is sent back unchanged.
+  const wanted = form.courier_provider as CourierName | '';
+  if (wanted !== (base.courier_provider ?? '')) {
+    if (wanted === '' || wanted === 'manual' || wanted === 'shiprocket' || wanted === 'delhivery') patch.courier_provider = wanted;
+    else errors.courier_provider = 'Choose one of the couriers in the list.';
+  }
+
+  for (const [field, what] of [
+    ['box_length_cm', 'The box length'],
+    ['box_breadth_cm', 'The box width'],
+    ['box_height_cm', 'The box height'],
+  ] as const) {
+    if (form[field].trim() === '' && base[field] === undefined) continue;
+    const r = wholeNumber(form[field], 1, 150, what);
+    if (r.error) errors[field] = r.error;
+    else if (r.value !== base[field]) patch[field] = r.value;
+  }
+
   return { patch, errors };
 }
 
@@ -175,6 +205,14 @@ export function riskyChanges(base: StoreConfig, patch: StoreConfigInput, form: S
   }
   if (mode === 'prefix' && pre === 0 && (patch.serviceability_mode || patch.serviceable_pincode_prefixes)) {
     out.push({ title: 'No serviceable prefixes', text: 'The mode is "pincode prefixes" but the list is empty: no customer will be able to order.' });
+  }
+  if (patch.courier_provider !== undefined) {
+    const next = patch.courier_provider || 'the server default';
+    const how = next === 'manual' ? 'by hand' : next === 'shiprocket' ? 'with Shiprocket' : next === 'delhivery' ? 'with Delhivery' : `with ${next}`;
+    out.push({
+      title: 'Changing the courier',
+      text: `From now on new parcels are booked ${how}. Parcels already booked stay with the courier that took them: their tracking, label and cancel keep going to that courier.`,
+    });
   }
   return out;
 }
