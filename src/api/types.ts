@@ -1772,6 +1772,7 @@ export type ParcelState =
   | 'delivered'
   | 'undelivered'
   | 'rto'
+  | 'returned'
   | 'lost'
   | 'cancelled';
 

@@ -157,7 +157,8 @@ export function ShipmentCard({
         </div>
       )}
 
-      {stage === 'rto' && <Notice className="mt-3">The courier is sending this parcel back. The order is flagged for a person to decide on a refund.</Notice>}
+      {stage === 'rto' && state === 'returned' && <Notice className="mt-3">The parcel is back with us. The order is flagged: restock the goods if they are fine, and decide on a refund or a re-send.</Notice>}
+      {stage === 'rto' && state !== 'returned' && <Notice className="mt-3">The courier is sending this parcel back. The order is flagged for a person to decide on a refund.</Notice>}
       {stage === 'undelivered' && <Notice className="mt-3">The courier could not deliver this parcel. Chase the courier or contact the customer.</Notice>}
       {state === 'lost' && <Notice tone="danger" className="mt-3">The courier reports this parcel lost or damaged. Contact the courier, then decide on a refund or a replacement.</Notice>}
       {state === 'cancelled' && <Notice className="mt-3">The courier cancelled this booking on its side. Check with the courier before booking again.</Notice>}

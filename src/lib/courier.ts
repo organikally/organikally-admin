@@ -44,6 +44,7 @@ const PARCEL: Record<string, { label: string; tone: Tone }> = {
   delivered: { label: 'Delivered', tone: 'success' },
   undelivered: { label: 'Could not deliver', tone: 'danger' },
   rto: { label: 'Coming back to us', tone: 'warning' },
+  returned: { label: 'Back with us', tone: 'warning' },
   lost: { label: 'Lost or damaged', tone: 'danger' },
   cancelled: { label: 'Cancelled by courier', tone: 'warning' },
 };
@@ -160,6 +161,7 @@ export function shipmentNeedsLook(r: Pick<ShipmentRow, 'stale' | 'parcel_state' 
     r.stale ||
     isProblemState(r.parcel_state) ||
     r.parcel_state === 'rto' ||
+    r.parcel_state === 'returned' ||
     r.needs_reconciliation ||
     r.booking?.state === 'failed' ||
     r.booking?.state === 'partial'
@@ -173,6 +175,7 @@ export function shipmentWhy(r: Pick<ShipmentRow, 'stale' | 'parcel_state' | 'boo
   if (r.parcel_state === 'pickup_exception') return 'Pickup problem';
   if (r.parcel_state === 'exception') return 'Courier reports a problem';
   if (r.parcel_state === 'rto') return 'Coming back to us';
+  if (r.parcel_state === 'returned') return 'Back with us: restock or refund';
   if (r.parcel_state === 'cancelled') return 'Cancelled by courier';
   if (r.stale) return `No scan for ${staleHours} hours`;
   if (r.needs_reconciliation) return 'Needs review';

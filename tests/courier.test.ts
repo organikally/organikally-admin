@@ -172,3 +172,11 @@ test('an older server without courier fields never breaks the form', () => {
 test('the unfinished-booking attention kind has a name', () => {
   assert.equal(kindLabel('booking_incomplete'), 'Courier booking not finished');
 });
+
+test('a parcel that is back with us is told apart from one still coming back', () => {
+  const calm = { stale: false, parcel_state: 'returned', booking: null, needs_reconciliation: false };
+  assert.equal(parcelStateLabel('returned'), 'Back with us');
+  assert.equal(parcelStateLabel('rto'), 'Coming back to us');
+  assert.equal(shipmentNeedsLook(calm), true);
+  assert.equal(shipmentWhy(calm, 48), 'Back with us: restock or refund');
+});
