@@ -146,3 +146,17 @@
   background: rgb(var(--line));
   border-radius: 999px;
 }
+
+/* ---- Printing: packing slips, parcel labels and pick lists ----
+   The page prints its own copy (a portal in <body>, class print-root) and the whole app is hidden. */
+@media print {
+  #root {
+    display: none !important;
+  }
+  html,
+  body {
+    background: #fff !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+}

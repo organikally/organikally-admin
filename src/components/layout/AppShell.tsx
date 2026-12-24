@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { Menu, PanelLeftClose, PanelLeftOpen, LogOut, Store as StoreIcon, Truck, X } from 'lucide-react';
 import { Wordmark, Mark } from '@/components/ui/Logo';
 import { NotificationBell } from './NotificationBell';
+import { SignOutEverywhereDialog } from './SignOutEverywhereDialog';
 import { NAV, STORE_NAV } from './nav';
 import type { NavGroup } from './nav';
 import { useAuth } from '@/auth/AuthContext';
@@ -18,6 +19,7 @@ export function AppShell() {
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [signOutAll, setSignOutAll] = useState(false);
   // On a phone the sidebar is a drawer that opens from the menu button.
   const [drawerOpen, setDrawerOpen] = useState(false);
   useEffect(() => setDrawerOpen(false), [location.pathname]);
@@ -238,7 +240,7 @@ export function AppShell() {
             {menuOpen && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-                <div className="absolute right-0 z-20 mt-1 w-48 rounded-card border border-line bg-paper p-1 shadow-md">
+                <div className="absolute right-0 z-20 mt-1 w-56 rounded-card border border-line bg-paper p-1 shadow-md">
                   <div className="px-3 py-2 text-xs text-ink-faint">
                     <div className="truncate font-medium text-ink">{user?.email}</div>
                     <div>{user ? roleLabel(user.role) : ''}</div>
@@ -250,12 +252,28 @@ export function AppShell() {
                     <LogOut className="h-4 w-4" strokeWidth={1.5} />
                     Sign out
                   </button>
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setSignOutAll(true);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-chip px-3 py-2 text-left text-sm text-ink-muted hover:bg-surface"
+                  >
+                    <LogOut className="h-4 w-4" strokeWidth={1.5} />
+                    Sign out everywhere
+                  </button>
                 </div>
               </>
             )}
             </div>
           </div>
         </header>
+
+        <SignOutEverywhereDialog
+          open={signOutAll}
+          onClose={() => setSignOutAll(false)}
+          onDone={() => navigate('/login', { replace: true })}
+        />
 
         <main className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-[1500px] p-3 sm:p-4 lg:p-6">

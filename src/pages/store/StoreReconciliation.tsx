@@ -9,6 +9,7 @@ import { ConfirmDialog, Notice } from '@/components/store/ConfirmDialog';
 import { errorMessage } from '@/lib/errors';
 import { useActionRunner } from '@/lib/useActionRunner';
 import { statRows } from '@/lib/reconciliation';
+import { RecountPanel } from '@/components/store/RecountPanel';
 import type { ReconciliationRun } from '@/api/types';
 
 export function StoreReconciliationPage() {
@@ -45,10 +46,15 @@ export function StoreReconciliationPage() {
         title="Payment reconciliation"
         description="Checks the store's records against Razorpay and repairs what got stuck: lost webhooks, unfinished refunds, orders paid but not marked paid."
         actions={
-          <Button onClick={() => { runner.clearError(); setConfirm(true); }} disabled={runner.isBusy}>
-            <Scale className="h-4 w-4" strokeWidth={1.5} />
-            Run reconciliation
-          </Button>
+          <>
+            <Link to="/store/settlements" className="btn-secondary">
+              Razorpay settlements
+            </Link>
+            <Button onClick={() => { runner.clearError(); setConfirm(true); }} disabled={runner.isBusy}>
+              <Scale className="h-4 w-4" strokeWidth={1.5} />
+              Run reconciliation
+            </Button>
+          </>
         }
       />
 
@@ -66,7 +72,7 @@ export function StoreReconciliationPage() {
         ) : summary.isError && !s ? (
           <ErrorState message={errorMessage(summary.error)} onRetry={() => summary.refetch()} />
         ) : s ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Tile
               label="Orders flagged for review"
               value={s.orders_needing_review}
@@ -85,9 +91,19 @@ export function StoreReconciliationPage() {
               to="/store/attention?kind=webhook_stuck"
               cta="See them"
             />
+            <Tile
+              label="Stock holds not given back"
+              value={s.stock_release_failures ?? 0}
+              to="#recount"
+              cta="Recount reserved stock"
+            />
           </div>
         ) : null}
       </Card>
+
+      <div id="recount">
+        <RecountPanel onChanged={() => void summary.refetch()} />
+      </div>
 
       {result && (
         <Card pad={false}>
@@ -134,9 +150,15 @@ function Tile({ label, value, to, cta }: { label: string; value: number; to: str
       <div className="text-xs text-ink-faint">{label}</div>
       <div className={`font-display text-3xl tnum ${value > 0 ? 'text-danger' : 'text-success'}`}>{value}</div>
       {value > 0 && (
-        <Link to={to} className="text-xs font-medium text-gold-ink underline">
-          {cta}
-        </Link>
+        to.startsWith('#') ? (
+          <a href={to} className="text-xs font-medium text-gold-ink underline">
+            {cta}
+          </a>
+        ) : (
+          <Link to={to} className="text-xs font-medium text-gold-ink underline">
+            {cta}
+          </Link>
+        )
       )}
     </div>
   );

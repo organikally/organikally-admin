@@ -8,8 +8,11 @@ import {
   Check,
   FileText,
   IndianRupee,
+  Mail,
   Package,
   PackageCheck,
+  Printer,
+  Tag,
   RotateCw,
   Truck,
   Undo2,
@@ -32,7 +35,7 @@ import {
 } from '@/components/ui/StatusPill';
 import { DataTable } from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
-import { Notice } from '@/components/store/ConfirmDialog';
+import { ConfirmDialog, Notice } from '@/components/store/ConfirmDialog';
 import { Timeline } from '@/components/store/Timeline';
 import type { TimelineItem } from '@/components/store/Timeline';
 import { DocumentButton } from '@/components/store/DocumentButton';
@@ -65,9 +68,15 @@ import { buildOrderTimeline } from '@/lib/orderTimeline';
 import { channelLabel } from '@/lib/messages';
 import { reasonLabel } from '@/lib/storeReturns';
 import { useAuth } from '@/auth/AuthContext';
+import { useToast } from '@/components/ui/Toast';
+import { isSafeHttpUrl } from '@/lib/openDocument';
+import { settlementLabel, settlementTone } from '@/lib/commerce';
 import type { StoreLineItem, StoreOrderAdmin, StoreOrderStatus } from '@/api/types';
 
-type Dialog = null | 'ship' | 'book' | 'cancel' | 'refund' | 'resume' | 'returned' | 'resolve' | 'invoice';
+type Dialog = null | 'ship' | 'book' | 'cancel' | 'refund' | 'resume' | 'returned' | 'resolve' | 'invoice' | 'email';
+
+// Orders that have a parcel to pack: the packing slip and label make sense from payment onwards.
+const NO_PARCEL = new Set(['created', 'pending_payment', 'payment_failed', 'cancelled', 'refunded']);
 
 const REFUND_KIND_LABEL: Record<string, string> = {
   admin: 'Refund by staff',
@@ -83,6 +92,7 @@ export function StoreOrderDetailPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { can } = useAuth();
+  const toast = useToast();
   const canOrders = can('store_orders_manage');
 
   const order = useQuery({
@@ -167,6 +177,7 @@ export function StoreOrderDetailPage() {
       (dialog === 'resume' && !actions.resumeRefund.allowed) ||
       (dialog === 'returned' && !actions.markReturned.allowed) ||
       (dialog === 'invoice' && !actions.generateInvoice.allowed) ||
+      (dialog === 'email' && invoice?.status !== 'issued') ||
       (dialog === 'resolve' && !o?.needs_reconciliation);
     if (gone) {
       setDialog(null);
@@ -224,6 +235,18 @@ export function StoreOrderDetailPage() {
             <Button variant="ghost" disabled={order.isFetching} onClick={reload} aria-label="Reload this order">
               <RotateCw className={clsx('h-4 w-4', order.isFetching && 'animate-spin')} strokeWidth={1.5} />
             </Button>
+            {canOrders && !NO_PARCEL.has(o.status) && (
+              <>
+                <Link className="btn-secondary" to={`/store/orders/${id}/packing-slip?print=1`}>
+                  <Printer className="h-4 w-4" strokeWidth={1.5} />
+                  Packing slip
+                </Link>
+                <Link className="btn-secondary" to={`/store/orders/${id}/label?print=1`}>
+                  <Tag className="h-4 w-4" strokeWidth={1.5} />
+                  Parcel label
+                </Link>
+              </>
+            )}
             {canOrders && (
               <>
                 {actions.pack.allowed && (
@@ -604,6 +627,16 @@ export function StoreOrderDetailPage() {
               <Row label="Delivered" value={o.shipment?.delivered_at ? dateTime(o.shipment.delivered_at) : '—'} />
               {o.shipment?.returned_at && <Row label="Came back" value={dateTime(o.shipment.returned_at)} />}
               {o.courier_provider && o.courier_provider !== 'manual' && <Row label="Booked with" value={o.courier_provider} />}
+              {o.courier_label_url && isSafeHttpUrl(o.courier_label_url) && (
+                <Row
+                  label="Courier label"
+                  value={
+                    <a className="text-gold-ink underline" href={o.courier_label_url} target="_blank" rel="noopener noreferrer">
+                      Open
+                    </a>
+                  }
+                />
+              )}
             </dl>
             {o.shipment?.tracking_stage === 'rto' && (
               <Notice className="mt-3">The courier is sending this parcel back. The order is flagged for a person to decide on a refund.</Notice>
@@ -615,6 +648,20 @@ export function StoreOrderDetailPage() {
               <p className="mt-2 text-xs text-ink-faint">{actions.bookCourier.why}</p>
             )}
           </Card>
+
+          {o.settlement && (
+            <Card>
+              <CardHeader title="Razorpay settlement" action={<Pill tone={settlementTone(o.settlement.match_state)}>{settlementLabel(o.settlement.match_state)}</Pill>} />
+              <dl className="space-y-2 text-sm">
+                <Row label="Settlement" value={<Link className="text-gold-ink hover:underline" to="/store/settlements"><Mono>{o.settlement.settlement_id}</Mono></Link>} />
+                <Row label="UTR" value={<Mono>{o.settlement.utr ?? '—'}</Mono>} />
+                <Row label="Settled" value={o.settlement.settled_at ? dateTime(o.settlement.settled_at) : '—'} />
+                <Row label="Razorpay fee" value={formatPaise(o.settlement.fee_paise)} />
+                <Row label="Tax on fee" value={formatPaise(o.settlement.tax_paise)} />
+                {o.settlement.refunds.length > 0 && <Row label="Refund lines" value={String(o.settlement.refunds.length)} />}
+              </dl>
+            </Card>
+          )}
 
           <Card>
             <CardHeader
@@ -638,6 +685,12 @@ export function StoreOrderDetailPage() {
                     <Row label="Issued" value={invoice.issued_at ? dateTime(invoice.issued_at) : '—'} />
                     {invoice.credit_notes > 0 && <Row label="Credit notes" value={String(invoice.credit_notes)} />}
                   </dl>
+                )}
+                {invoice?.status === 'issued' && canOrders && o.customer_email && !o.customer_email.endsWith('@invalid') && (
+                  <Button variant="secondary" className="h-8" disabled={busy} onClick={() => { runner.clearError(); setDialog('email'); }}>
+                    <Mail className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    Email the invoice link again
+                  </Button>
                 )}
                 {invoice?.status !== 'issued' && blockers.length === 0 && (
                   <p className="text-ink-faint">
@@ -889,6 +942,35 @@ export function StoreOrderDetailPage() {
           }
         />
       )}
+
+      <ConfirmDialog
+        open={dialog === 'email'}
+        title="Email the invoice link again"
+        confirmLabel="Send the email"
+        onClose={close}
+        onConfirm={() =>
+          void runner.run('email', () => storeApi.orders.emailInvoice(id), {
+            inline: true,
+            checkFirst: true,
+            onSuccess: (r) => {
+              const skipped = r.messages.length > 0 && r.messages.every((m) => m.status === 'skipped');
+              if (skipped) toast.info('Email is not set up on the server, so nothing was sent. See the setup checklist.');
+              else toast.success('Queued. The customer gets a fresh link that lasts 7 days.');
+              void order.refetch();
+              close();
+            },
+          })
+        }
+        busy={runner.busy === 'email'}
+        error={runner.error}
+        facts={[
+          { label: 'Order', value: o.code },
+          { label: 'Invoice', value: invoice?.number ?? '—' },
+          { label: 'To', value: <span className="break-all">{o.customer_email ?? '—'}</span> },
+        ]}
+      >
+        <p>The customer gets an email with a new link to the printable invoice. Earlier links keep working until they expire. You can send it five times an hour for one order.</p>
+      </ConfirmDialog>
 
       <MessageDetailModal messageId={openMessage} canResend={canOrders} onClose={() => setOpenMessage(null)} />
     </div>

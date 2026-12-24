@@ -9,6 +9,7 @@ export interface SettingsForm {
   payment_ttl_min: string;
   low_stock_threshold: string;
   return_window_hours: string;
+  packaging_allowance_grams: string;
   flat_fee: string; // rupees
   free_threshold: string; // rupees
   fulfillment_warehouse_id: string;
@@ -31,6 +32,7 @@ export function toSettingsForm(c: StoreConfig): SettingsForm {
     payment_ttl_min: String(c.payment_ttl_min),
     low_stock_threshold: String(c.low_stock_threshold),
     return_window_hours: c.return_window_hours === undefined ? '' : String(c.return_window_hours),
+    packaging_allowance_grams: c.packaging_allowance_grams === undefined ? '' : String(c.packaging_allowance_grams),
     flat_fee: paiseToInput(c.flat_fee_paise),
     free_threshold: paiseToInput(c.free_shipping_threshold_paise),
     fulfillment_warehouse_id: c.fulfillment_warehouse_id ?? '',
@@ -103,6 +105,12 @@ export function buildSettingsPatch(
     const rw = wholeNumber(form.return_window_hours, 1, 720, 'The return window');
     if (rw.error) errors.return_window_hours = rw.error;
     else if (rw.value !== base.return_window_hours) patch.return_window_hours = rw.value;
+  }
+
+  if (form.packaging_allowance_grams.trim() !== '' || base.packaging_allowance_grams !== undefined) {
+    const pk = wholeNumber(form.packaging_allowance_grams, 0, 5000, 'The packaging allowance');
+    if (pk.error) errors.packaging_allowance_grams = pk.error;
+    else if (pk.value !== base.packaging_allowance_grams) patch.packaging_allowance_grams = pk.value;
   }
 
   const fee = rupeesAllowZero(form.flat_fee, 'Shipping fee', MAX_FLAT_FEE_PAISE);

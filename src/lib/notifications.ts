@@ -102,6 +102,8 @@ const TYPE_LABELS: Record<string, string> = {
   'store.low_stock': 'Store low stock',
   'store.invoice_blocked': 'Invoices waiting',
   'store.message_failed': 'Message failed',
+  'store.privacy_request': 'Privacy request',
+  'store.account_email_failed': 'Account email failed',
 };
 
 export function typeLabel(type: string): string {
@@ -121,7 +123,8 @@ export function isUrgent(type: string): boolean {
     type === 'store.refund_failed' ||
     type === 'store.return_refund_failed' ||
     type === 'store.dispute' ||
-    type === 'store.order_flagged'
+    type === 'store.order_flagged' ||
+    type === 'store.account_email_failed'
   );
 }
 
@@ -161,6 +164,7 @@ function idOf(data: Record<string, unknown> | undefined, key: string): string | 
  */
 const STORE_ORDERS: Capability[] = ['store_orders_manage'];
 const STORE_PRODUCTS: Capability[] = ['store_products_manage'];
+const STORE_PRIVACY: Capability[] = ['store_privacy_manage'];
 
 // A store alert carries ids at the top of `data` and a `target {kind, id}`; read
 // either, and never trust a path the server wrote. Ids are looked up, then put
@@ -215,6 +219,16 @@ function storeCandidates(n: Notification): NotificationTarget[] {
       ];
     case 'store.invoice_blocked':
       return [{ to: '/store/invoices', caps: STORE_ORDERS }];
+    case 'store.privacy_request': {
+      // Only a store manager and a super admin may open the screen; anyone else gets a plain row.
+      const rid = idOf(data, 'request_id');
+      return [
+        ...(rid ? [{ to: `/store/privacy-requests/${seg(rid)}`, caps: STORE_PRIVACY }] : []),
+        { to: '/store/privacy-requests', caps: STORE_PRIVACY },
+      ];
+    }
+    case 'store.account_email_failed':
+      return [{ to: '/store/messages', caps: STORE_ORDERS }];
     case 'store.message_failed':
       return [
         {

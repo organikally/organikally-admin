@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { storeApi } from '@/api/storeClient';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { WarehouseDialog } from '@/components/store/StockDialogs';
 import { Button, Card, CardHeader, ErrorState, Field, LoadingState, Spinner } from '@/components/ui/primitives';
 import { ConfirmDialog, Notice } from '@/components/store/ConfirmDialog';
 import { errorMessage } from '@/lib/errors';
@@ -31,6 +32,7 @@ export function StoreSettingsPage() {
   const [form, setForm] = useState<SettingsForm | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [touched, setTouched] = useState(false);
+  const [addingWarehouse, setAddingWarehouse] = useState(false);
   const baseRef = useRef(base);
   const formRef = useRef(form);
   const touchedRef = useRef(touched);
@@ -154,6 +156,14 @@ export function StoreSettingsPage() {
               onChange={(v) => update('return_window_hours', v)}
             />
             <NumberField
+              label="Packaging allowance (grams)"
+              hint="Added to the items' weight when a courier is booked (box, tape, filler). 0 to 5,000."
+              value={form.packaging_allowance_grams}
+              error={show('packaging_allowance_grams')}
+              disabled={base.packaging_allowance_grams === undefined}
+              onChange={(v) => update('packaging_allowance_grams', v)}
+            />
+            <NumberField
               label="Low-stock threshold"
               hint="At or below this, a product shows the low-stock badge."
               value={form.low_stock_threshold}
@@ -205,6 +215,11 @@ export function StoreSettingsPage() {
               )}
             </select>
           </Field>
+          <div className="mt-2">
+            <Button variant="ghost" className="h-8 px-2" onClick={() => setAddingWarehouse(true)}>
+              Add a warehouse
+            </Button>
+          </div>
           {whQuery.isError && (
             <p className="mt-1 text-xs text-danger">
               The warehouse list did not load ({errorMessage(whQuery.error)}).{' '}
@@ -297,6 +312,16 @@ export function StoreSettingsPage() {
           ))}
         </ul>
       </ConfirmDialog>
+
+      {addingWarehouse && (
+        <WarehouseDialog
+          onClose={() => setAddingWarehouse(false)}
+          onCreated={() => {
+            void whQuery.refetch();
+            if (!touchedRef.current) void query.refetch();
+          }}
+        />
+      )}
     </div>
   );
 }

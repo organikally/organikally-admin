@@ -104,6 +104,20 @@ export function StoreProductsPage() {
           </span>
         ),
     },
+    {
+      key: 'weight',
+      header: 'Weight',
+      render: (p) =>
+        p.weight_grams ? (
+          <span className="tnum text-xs">{p.weight_grams} g</span>
+        ) : p.weight_missing ? (
+          <span title="Without a weight the courier booking falls back to a rough default">
+            <Pill tone="warning">not entered</Pill>
+          </span>
+        ) : (
+          <span className="text-ink-faint">—</span>
+        ),
+    },
     { key: 'status', header: 'Status', render: (p) => <StoreProductStatusPill status={p.status} /> },
   ];
 

@@ -12,6 +12,8 @@ interface AuthState {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
+  /** Ends every login of this account on every device, then signs out here. Throws if the server did not confirm. */
+  signOutEverywhere: () => Promise<void>;
   can: (cap: Capability) => boolean;
 }
 
@@ -26,6 +28,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     // best-effort server logout; ignore failures
     void auth.logout().catch(() => undefined);
+  }, []);
+
+  const signOutEverywhere = useCallback(async () => {
+    // Only forget the session here once the server confirmed: a failed call leaves every login as it was.
+    await auth.signOutEverywhere();
+    setToken(null);
+    setUser(null);
   }, []);
 
   // Force logout on any 401 from the API layer.
@@ -84,9 +93,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       login,
       logout,
+      signOutEverywhere,
       can: (cap: Capability) => can(user?.role, cap),
     }),
-    [user, loading, login, logout],
+    [user, loading, login, logout, signOutEverywhere],
   );
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;

@@ -17,6 +17,7 @@ import { useActionRunner } from '@/lib/useActionRunner';
 import { useDebounced } from '@/lib/useDebounced';
 import { normaliseFy, summariseIssuePending } from '@/lib/invoices';
 import { useAuth } from '@/auth/AuthContext';
+import { GstRegister } from '@/components/store/GstRegister';
 import type { DocumentKind, IssuePendingResult, StoreDocument } from '@/api/types';
 
 const PAGE_SIZE = 25;
@@ -200,6 +201,8 @@ export function StoreInvoicesPage() {
           )
         ) : null}
       </Card>
+
+      <GstRegister />
 
       {result && (
         <Notice tone={result.errors > 0 || result.blocked > 0 ? 'warning' : 'info'} className="mb-4">

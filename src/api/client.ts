@@ -41,6 +41,8 @@ export const auth = {
     request<LoginResponse>('/auth/login', { method: 'POST', body: { email, password } }),
   me: () => request<User>('/auth/me'),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
+  // Ends every login of this account on every device, this one included.
+  signOutEverywhere: () => request<{ detail: string }>('/auth/sign-out-everywhere', { method: 'POST' }),
 };
 
 // ---------- Users / Org ----------
@@ -62,6 +64,9 @@ export const users = {
   create: (body: UserInput) => request<User>('/users', { method: 'POST', body }),
   update: (id: string, body: Partial<UserInput>) =>
     request<User>(`/users/${id}`, { method: 'PATCH', body }),
+  // Ends every login of one staff account (a lost phone, a leaver). Only a super admin may do it to an admin.
+  signOutEverywhere: (id: string) =>
+    request<{ detail: string }>(`/users/${id}/sign-out-everywhere`, { method: 'POST' }),
 };
 
 export interface TerritoryInput {

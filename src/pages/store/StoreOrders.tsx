@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Download, ListChecks } from 'lucide-react';
 import { AWAITING_PAYMENT, storeApi } from '@/api/storeClient';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { Card } from '@/components/ui/primitives';
-import { Notice } from '@/components/store/ConfirmDialog';
+import { Button, Card } from '@/components/ui/primitives';
+import { ConfirmDialog, Notice } from '@/components/store/ConfirmDialog';
+import { useDownload } from '@/lib/useDownload';
 import { hasFailedRefund, unconfirmedRefund } from '@/lib/storeOrderLifecycle';
 import { dateRangeError } from '@/lib/dates';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
@@ -18,6 +19,7 @@ import { useDebounced } from '@/lib/useDebounced';
 import type { PaymentStatus, StoreOrderAdmin, StoreOrderStatus } from '@/api/types';
 
 const PAGE_SIZE = 20;
+const PICK_LIMIT = 200;
 
 const ORDER_STATUSES: StoreOrderStatus[] = [
   'created',
@@ -51,6 +53,9 @@ export function StoreOrdersPage() {
   const [to, setTo] = useState('');
   const [reconOnly, setReconOnly] = useState(params.get('needs_reconciliation') === '1');
   const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [exporting, setExporting] = useState(false);
+  const dl = useDownload();
   const debouncedQ = useDebounced(q, 300);
   const rangeError = dateRangeError(from, to);
 
@@ -72,7 +77,41 @@ export function StoreOrdersPage() {
     placeholderData: (prev) => prev,
   });
 
+  const rows = query.data?.items ?? [];
+  const pageAllSelected = rows.length > 0 && rows.every((o) => selected.has(o.id));
+  function toggle(id: string) {
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
+  function togglePage() {
+    setSelected((s) => {
+      const n = new Set(s);
+      if (pageAllSelected) rows.forEach((o) => n.delete(o.id));
+      else rows.forEach((o) => n.add(o.id));
+      return n;
+    });
+  }
+
   const columns: Column<StoreOrderAdmin>[] = [
+    {
+      key: 'pick',
+      header: (
+        <input type="checkbox" aria-label="Select every order on this page" checked={pageAllSelected} onChange={togglePage} onClick={(e) => e.stopPropagation()} />
+      ),
+      render: (o) => (
+        <input
+          type="checkbox"
+          aria-label={`Select order ${o.code}`}
+          checked={selected.has(o.id)}
+          onChange={() => toggle(o.id)}
+          onClick={(e) => e.stopPropagation()}
+        />
+      ),
+    },
     {
       key: 'code',
       header: 'Order',
@@ -135,7 +174,35 @@ export function StoreOrdersPage() {
       <PageHeader
         title="Store Orders"
         description="D2C orders through the payment + fulfillment lifecycle. Razorpay webhooks are the source of truth for paid/refunded."
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setExporting(true)}>
+              <Download className="h-4 w-4" strokeWidth={1.5} />
+              Export orders
+            </Button>
+            <Button variant="secondary" onClick={() => navigate('/store/orders/pick-list?status=paid')}>
+              <ListChecks className="h-4 w-4" strokeWidth={1.5} />
+              Pick list: all paid
+            </Button>
+            <Button
+              disabled={selected.size === 0 || selected.size > PICK_LIMIT}
+              onClick={() => navigate(`/store/orders/pick-list?ids=${[...selected].join(',')}`)}
+            >
+              <ListChecks className="h-4 w-4" strokeWidth={1.5} />
+              Print pick list{selected.size > 0 ? ` (${selected.size})` : ''}
+            </Button>
+          </>
+        }
       />
+      {selected.size > PICK_LIMIT && (
+        <Notice tone="warning" className="mb-3">A pick list covers at most {PICK_LIMIT} orders. Untick some.</Notice>
+      )}
+      {selected.size > 0 && (
+        <p className="mb-2 text-xs text-ink-muted">
+          {selected.size} order{selected.size === 1 ? '' : 's'} chosen.{' '}
+          <button className="underline" onClick={() => setSelected(new Set())}>Clear</button>
+        </p>
+      )}
 
       <Card pad={false}>
         <div className="p-3">
@@ -171,7 +238,7 @@ export function StoreOrdersPage() {
         </div>
         <DataTable
           columns={columns}
-          rows={query.data?.items ?? []}
+          rows={rows}
           rowKey={(o) => o.id}
           loading={query.isLoading}
           error={query.isError && !query.data ? errorMessage(query.error) : null}
@@ -184,6 +251,44 @@ export function StoreOrdersPage() {
           <Pagination page={page} pageSize={PAGE_SIZE} total={query.data?.total ?? 0} onPage={setPage} />
         </div>
       </Card>
+
+      <ConfirmDialog
+        open={exporting}
+        title="Export orders as a spreadsheet file"
+        confirmLabel="Download file"
+        onClose={() => setExporting(false)}
+        onConfirm={() =>
+          void dl
+            .run(
+              'orders',
+              () =>
+                storeApi.orders.exportCsv({
+                  from: from || undefined,
+                  to: to || undefined,
+                  status: status || undefined,
+                  payment_status: paymentStatus || undefined,
+                }),
+              `orders-${from || 'all'}_${to || 'now'}.csv`,
+              'Downloaded. The download is recorded in the audit log.',
+            )
+            .then(() => setExporting(false))
+        }
+        busy={dl.isBusy}
+        disabled={!!rangeError}
+        facts={[
+          { label: 'From', value: from || 'the first order' },
+          { label: 'To', value: to || 'today' },
+          { label: 'Status', value: status ? status.replace(/_/g, ' ') : 'every status' },
+          { label: 'Payment', value: paymentStatus ? paymentStatus.replace(/_/g, ' ') : 'any' },
+        ]}
+      >
+        <p>
+          The file has one row per order, with the customer's name, city, state and pincode, the items, money in rupees, the
+          Razorpay payment id, the courier and the AWB. It follows the dates and filters chosen on this page (the search box and
+          the needs-review tick are not used).
+        </p>
+        <p>The download is recorded in the audit log. Up to 50,000 orders: narrow the dates if the server says there are too many.</p>
+      </ConfirmDialog>
     </div>
   );
 }

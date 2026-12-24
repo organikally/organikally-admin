@@ -167,6 +167,38 @@ export function SalesBarChart({
   );
 }
 
+// Day-by-day store revenue with refunds beside it. Money arrives in integer paise.
+export function DailyRevenueChart({
+  data,
+  height = 280,
+}: {
+  data: { date: string; revenue_paise: number; refunds_paise: number }[];
+  height?: number;
+}) {
+  if (data.length === 0 || data.every((d) => d.revenue_paise === 0 && d.refunds_paise === 0)) {
+    return <ChartEmpty height={height} title="No sales on these days" hint="Paid orders appear here on the day the payment arrived." />;
+  }
+  const fmt = (paise: number) => moneyCompact(paise / 100);
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
+        <CartesianGrid stroke={GRID} vertical={false} />
+        <XAxis dataKey="date" tick={AXIS} tickLine={false} axisLine={{ stroke: LINE }} tickFormatter={dayTick} interval="preserveStartEnd" />
+        <YAxis tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(v) => fmt(v as number)} width={64} />
+        <Tooltip
+          contentStyle={tooltipStyle}
+          cursor={{ fill: 'rgba(31,27,18,0.04)' }}
+          labelFormatter={(l) => dateShort(String(l))}
+          formatter={(v) => fmt(v as number)}
+        />
+        <Legend wrapperStyle={{ fontSize: 12 }} />
+        <Bar dataKey="revenue_paise" name="Revenue" fill={YELLOW} radius={[4, 4, 0, 0]} />
+        <Bar dataKey="refunds_paise" name="Refunds" fill={DANGER} fillOpacity={0.7} radius={[4, 4, 0, 0]} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
 // Month-to-date coverage trend. `coverage_pct` is cumulative, so the line climbs
 // through the month; the dots stay small because a full month is 31 points.
 export function CoverageLineChart({

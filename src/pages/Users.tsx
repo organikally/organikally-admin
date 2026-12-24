@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { territories, users } from '@/api/client';
 import type { UserInput } from '@/api/client';
 import { Plus, Lock } from 'lucide-react';
+import { ConfirmDialog } from '@/components/store/ConfirmDialog';
+import { useActionRunner } from '@/lib/useActionRunner';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button, Card, Field } from '@/components/ui/primitives';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
@@ -36,7 +38,7 @@ const EMPTY: UserInput = {
 export function UsersPage() {
   const qc = useQueryClient();
   const toast = useToast();
-  const { can } = useAuth();
+  const { can, user: me, signOutEverywhere } = useAuth();
   // Only a super_admin can touch the admin tier; a normal admin manages the
   // roles below it. Mirrors the backend guard in app/api/users.py.
   const canManageAdmins = can('manage_admins');
@@ -46,6 +48,8 @@ export function UsersPage() {
   const [page, setPage] = useState(1);
   const debouncedQ = useDebounced(q, 300);
 
+  const [signOutTarget, setSignOutTarget] = useState<User | null>(null);
+  const signOutRunner = useActionRunner();
   const [editing, setEditing] = useState<User | null>(null);
   const [draft, setDraft] = useState<UserInput>(EMPTY);
   const [open, setOpen] = useState(false);
@@ -129,9 +133,23 @@ export function UsersPage() {
       align: 'right',
       render: (u) =>
         canManageAdmins || !isAdminTier(u.role) ? (
-          <Button variant="ghost" className="h-7 px-2.5" onClick={(e) => { e.stopPropagation(); openEdit(u); }}>
-            Edit
-          </Button>
+          <div className="flex justify-end gap-1">
+            <Button variant="ghost" className="h-7 px-2.5" onClick={(e) => { e.stopPropagation(); openEdit(u); }}>
+              Edit
+            </Button>
+            <Button
+              variant="ghost"
+              className="h-7 px-2.5"
+              title="End every login of this account on every device"
+              onClick={(e) => {
+                e.stopPropagation();
+                signOutRunner.clearError();
+                setSignOutTarget(u);
+              }}
+            >
+              Sign out everywhere
+            </Button>
+          </div>
         ) : (
           <span
             className="inline-flex items-center gap-1 text-xs text-ink-faint"
@@ -184,6 +202,35 @@ export function UsersPage() {
           <Pagination page={page} pageSize={PAGE_SIZE} total={query.data?.total ?? 0} onPage={setPage} />
         </div>
       </Card>
+
+      <ConfirmDialog
+        open={signOutTarget !== null}
+        title="Sign this account out everywhere"
+        confirmLabel="Sign out everywhere"
+        danger
+        onClose={() => setSignOutTarget(null)}
+        onConfirm={() => {
+          const target = signOutTarget;
+          if (!target) return;
+          const self = target.id === me?.id;
+          void signOutRunner.run('signout', async () => {
+            if (self) await signOutEverywhere();
+            else await users.signOutEverywhere(target.id);
+          }, {
+            inline: true,
+            checkFirst: true,
+            success: self ? undefined : `${target.name} was signed out everywhere.`,
+            onSuccess: () => setSignOutTarget(null),
+          });
+        }}
+        busy={signOutRunner.isBusy}
+        error={signOutRunner.error}
+        facts={signOutTarget ? [{ label: 'Account', value: `${signOutTarget.name} (${signOutTarget.email})` }, { label: 'Role', value: roleLabel(signOutTarget.role) }] : []}
+      >
+        <p>Every login of this account ends on every device, including the phone app. They must sign in again with their password.</p>
+        {signOutTarget && signOutTarget.id === me?.id && <p>This is your own account, so you will be signed out here too.</p>}
+        <p>It is recorded in the audit log.</p>
+      </ConfirmDialog>
 
       <Modal
         open={open}

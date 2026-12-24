@@ -1,7 +1,38 @@
 // Typed STORE-admin API client (STORE_CONTRACT.md §6 + §6.9 DTOs).
 // Mounted under /admin/store/**; reuses the same request()/newIdempotencyKey()
 // helpers + Paginated<T> envelope as the Field-Sales client (§7.4).
-import { request, newIdempotencyKey } from './http';
+import { request, requestBlob, newIdempotencyKey } from './http';
+import type {
+  AdjustBody,
+  DailyBreakdown,
+  DailyReport,
+  GstSummary,
+  HealthChecks,
+  InvoiceEmailResult,
+  MovementType,
+  OrderSettlement,
+  PackingSlip,
+  ParcelLabel,
+  PickList,
+  PrivacyList,
+  PrivacyRequestDetail,
+  PrivacyRequestRow,
+  ReceiveBody,
+  RecountReport,
+  RecountResult,
+  SettlementDetail,
+  SettlementImportResult,
+  SettlementPayments,
+  SettlementRow,
+  ShippingWeight,
+  StockItemBody,
+  StockItemCreated,
+  StockMovement,
+  StockRow,
+  StoreCategory,
+  WarehouseBody,
+  WarehouseCreated,
+} from './commerceTypes';
 import type {
   AttentionItem,
   AttentionResponse,
@@ -229,12 +260,26 @@ export const storeOrders = {
       method: 'POST',
       body: { restock },
     }),
-  bookCourier: (id: string, weight_grams: number) =>
+  // Without a weight the server works one out (items plus the packaging allowance).
+  bookCourier: (id: string, weight_grams?: number) =>
     request<StoreOrderAdmin>(`${P}/orders/${id}/book-courier`, {
       method: 'POST',
-      body: { weight_grams },
+      body: weight_grams === undefined ? {} : { weight_grams },
       timeoutMs: 60_000,
     }),
+  shippingWeight: (id: string) => request<ShippingWeight>(`${P}/orders/${id}/shipping-weight`),
+  packingSlip: (id: string) => request<PackingSlip>(`${P}/orders/${id}/packing-slip`),
+  label: (id: string) => request<ParcelLabel>(`${P}/orders/${id}/label`),
+  pickList: (q: { ids?: string[]; status?: string }) =>
+    request<PickList>(`${P}/orders/pick-list`, {
+      query: { ids: q.ids?.length ? q.ids.join(',') : undefined, status: q.status },
+    }),
+  // The orders as a spreadsheet file. Dates are India dates. Written to the audit log.
+  exportCsv: (q: { from?: string; to?: string; status?: string; payment_status?: string }) =>
+    requestBlob(`${P}/orders/export.csv`, { query: q, timeoutMs: 120_000 }),
+  // Emails the customer a fresh invoice link. 409 without an invoice, 429 after 5 an hour.
+  emailInvoice: (id: string) =>
+    request<InvoiceEmailResult>(`${P}/orders/${id}/invoice/email`, { method: 'POST' }),
   resolveReconciliation: (id: string, note?: string) =>
     request<StoreOrderAdmin>(`${P}/orders/${id}/resolve-reconciliation`, {
       method: 'POST',
@@ -332,6 +377,15 @@ export const storeDisputes = {
 
 export const storeReconciliation = {
   summary: () => request<ReconciliationSummary>(`${P}/reconciliation/summary`),
+  // Dry run: lists what a recount would change and changes nothing.
+  recountPreview: () => request<RecountReport>(`${P}/reconciliation/recount-stock`, { timeoutMs: 60_000 }),
+  // Applies exactly the previewed picture. 422 without a digest, 409 if the picture changed since.
+  recountApply: (digest: string) =>
+    request<RecountResult>(`${P}/reconciliation/recount-stock`, {
+      method: 'POST',
+      body: { confirm: true, digest },
+      timeoutMs: 120_000,
+    }),
   // Asks Razorpay about every stuck order, refund and event: can take a while.
   run: () =>
     request<ReconciliationRun>(`${P}/reconciliation/run`, { method: 'POST', timeoutMs: 180_000 }),
@@ -349,6 +403,12 @@ export const storeInvoices = {
       timeoutMs: 180_000,
     }),
   link: (docId: string) => request<StoreDocument>(`${P}/invoices/${docId}/link`),
+  // GST register for one India month (YYYY-MM): totals with credit notes as minus, plus paid orders left out.
+  summary: (month: string) => request<GstSummary>(`${P}/invoices/summary`, { query: { month } }),
+  exportRegister: (month: string) =>
+    requestBlob(`${P}/invoices/export.csv`, { query: { month }, timeoutMs: 120_000 }),
+  exportHsn: (month: string, uqc?: string) =>
+    requestBlob(`${P}/invoices/hsn-summary.csv`, { query: { month, uqc }, timeoutMs: 120_000 }),
 };
 
 // ---------- Customer message log (COMMERCE_API 2.7) ----------
@@ -418,6 +478,10 @@ export const storeStockAlerts = {
 export const storeAnalytics = {
   summary: (q?: { from?: string; to?: string }) =>
     request<StoreAnalyticsSummary>(`${P}/analytics/summary`, { query: q }),
+  // Day by day in India time (at most 366 days).
+  daily: (q: { from: string; to: string }) => request<DailyReport>(`${P}/analytics/daily`, { query: q }),
+  dailyCsv: (q: { from: string; to: string; breakdown: DailyBreakdown }) =>
+    requestBlob(`${P}/analytics/daily.csv`, { query: q, timeoutMs: 120_000 }),
 };
 
 // ---------- Store-scoped lookups (store-cap gated, so a pure store_manager
@@ -569,6 +633,101 @@ export const storeMedia = {
   },
 };
 
+
+// ---------- Setup checklist (COMMERCE_API 6.2) ----------
+export const storeHealth = {
+  checks: () => request<HealthChecks>(`${P}/health-checks`),
+};
+
+// ---------- Privacy requests (store manager and super admin only, COMMERCE_API 11.4) ----------
+export interface PrivacyListQuery {
+  status?: string;
+  kind?: string;
+  page?: number;
+  page_size?: number;
+  [k: string]: string | number | boolean | undefined;
+}
+
+export const storePrivacy = {
+  list: (q?: PrivacyListQuery) => request<PrivacyList>(`${P}/privacy-requests`, { query: q }),
+  get: (id: string) => request<PrivacyRequestDetail>(`${P}/privacy-requests/${id}`),
+  // The customer's data copy as a file. Audited. Send it only after checking who is asking.
+  exportData: (id: string) => requestBlob(`${P}/privacy-requests/${id}/export`),
+  erase: (id: string, identity_checked: boolean) =>
+    request<PrivacyRequestRow>(`${P}/privacy-requests/${id}/erase`, {
+      method: 'POST',
+      body: { confirm: true, identity_checked },
+      timeoutMs: 120_000,
+    }),
+  complete: (id: string, body: { note?: string; identity_checked?: boolean }) =>
+    request<PrivacyRequestRow>(`${P}/privacy-requests/${id}/complete`, { method: 'POST', body }),
+  reject: (id: string, note: string) =>
+    request<PrivacyRequestRow>(`${P}/privacy-requests/${id}/reject`, { method: 'POST', body: { note } }),
+};
+
+// ---------- Stock book (COMMERCE_API 12.1) ----------
+export interface StockListQuery {
+  warehouse_id?: string;
+  q?: string;
+  low_stock?: boolean;
+  page?: number;
+  page_size?: number;
+  [k: string]: string | number | boolean | undefined;
+}
+
+export interface MovementQuery {
+  sku_id?: string;
+  warehouse_id?: string;
+  type?: MovementType | string;
+  from?: string;
+  to?: string;
+  page?: number;
+  page_size?: number;
+  [k: string]: string | number | boolean | undefined;
+}
+
+export const storeStock = {
+  list: (q?: StockListQuery) => request<Paginated<StockRow>>(`${P}/stock`, { query: q }),
+  movements: (q?: MovementQuery) => request<Paginated<StockMovement>>(`${P}/stock/movements`, { query: q }),
+  createItem: (body: StockItemBody) =>
+    request<StockItemCreated>(`${P}/stock-items`, { method: 'POST', body, idempotencyKey: newIdempotencyKey() }),
+  createWarehouse: (body: WarehouseBody) =>
+    request<WarehouseCreated>(`${P}/warehouses`, { method: 'POST', body, idempotencyKey: newIdempotencyKey() }),
+  // Receiving ADDS to what is on hand. Never send one twice by hand: it counts twice.
+  receive: (body: ReceiveBody) => request<StockRow>(`${P}/stock/receive`, { method: 'POST', body }),
+  adjust: (sku_id: string, warehouse_id: string, body: AdjustBody) =>
+    request<StockRow>(`${P}/stock/adjust`, { method: 'POST', body: { ...body, sku_id, warehouse_id } }),
+  patchRow: (id: string, body: { reorder_level?: number; bin_note?: string }) =>
+    request<StockRow>(`${P}/stock/${id}`, { method: 'PATCH', body }),
+};
+
+// ---------- Razorpay settlements from an uploaded report (COMMERCE_API 12.3) ----------
+export const storeSettlements = {
+  // Uploading the same file again changes nothing. `amount_unit` auto asks the server to decide.
+  import: (file: File, amount_unit: 'auto' | 'rupees' | 'paise') => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('amount_unit', amount_unit);
+    return request<SettlementImportResult>(`${P}/reconciliation/settlements/import`, {
+      method: 'POST',
+      form,
+      timeoutMs: 180_000,
+    });
+  },
+  list: (q?: { page?: number; page_size?: number }) =>
+    request<Paginated<SettlementRow>>(`${P}/reconciliation/settlements`, { query: q }),
+  get: (settlementId: string) =>
+    request<SettlementDetail>(`${P}/reconciliation/settlements/${encodeURIComponent(settlementId)}`),
+  payments: (graceDays?: number) =>
+    request<SettlementPayments>(`${P}/reconciliation/settlements/payments`, { query: { grace_days: graceDays } }),
+  dailyCsv: (q: { from?: string; to?: string }) =>
+    requestBlob(`${P}/reconciliation/settlements/daily.csv`, { query: q, timeoutMs: 120_000 }),
+};
+export type { OrderSettlement };
+
+// ---------- Product categories in use (store_products_manage, COMMERCE_API 11.7) ----------
+export const storeCategories = () => request<{ items: StoreCategory[] }>(`${P}/categories`);
+
 export const storeApi = {
   products: storeProducts,
   recipes: storeRecipes,
@@ -597,6 +756,11 @@ export const storeApi = {
   membershipPlans: storeMembershipPlans,
   wallets: storeWallets,
   push: storePush,
+  health: storeHealth,
+  privacy: storePrivacy,
+  stock: storeStock,
+  settlements: storeSettlements,
+  categories: storeCategories,
 };
 
 export type StoreApi = typeof storeApi;

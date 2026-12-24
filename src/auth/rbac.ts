@@ -33,7 +33,10 @@ export type Capability =
   | 'store_customers_view'
   | 'store_customers_manage'
   | 'store_settings_manage'
-  | 'store_analytics_view';
+  | 'store_analytics_view'
+  // Account deletions and data copies (COMMERCE_API 11.4). The server lets only a store
+  // manager and a super admin in: a plain admin gets a 403, so the screen is hidden from it.
+  | 'store_privacy_manage';
 
 // The two workspaces' capability buckets (STORE_CONTRACT §7.4). Used by the
 // sidebar switcher, the workspace-aware default route, and the field-route
@@ -99,6 +102,7 @@ const MATRIX: Record<Role, Capability[]> = {
     'store_customers_manage',
     'store_settings_manage',
     'store_analytics_view',
+    'store_privacy_manage',
   ],
   // admin / super_admin span both worlds (§7.3).
   admin: [
@@ -147,6 +151,7 @@ const MATRIX: Record<Role, Capability[]> = {
     'store_customers_manage',
     'store_settings_manage',
     'store_analytics_view',
+    'store_privacy_manage',
   ],
 };
 

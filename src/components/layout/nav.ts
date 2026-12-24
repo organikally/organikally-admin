@@ -33,6 +33,9 @@ import {
   Gavel,
   Scale,
   Building2,
+  ClipboardCheck,
+  ShieldCheck,
+  Landmark,
 } from 'lucide-react';
 import type { Capability } from '@/auth/rbac';
 
@@ -138,6 +141,7 @@ export const STORE_NAV: NavGroup[] = [
       { to: '/store/orders', label: 'Orders', icon: ClipboardList, caps: ['store_orders_manage'] },
       { to: '/store/returns', label: 'Returns', icon: Undo2, caps: ['store_orders_manage'] },
       { to: '/store/products', label: 'Products', icon: ShoppingBag, caps: ['store_products_manage'] },
+      { to: '/store/stock', label: 'Stock', icon: Warehouse, caps: ['store_products_manage'] },
     ],
   },
   {
@@ -154,6 +158,7 @@ export const STORE_NAV: NavGroup[] = [
       { to: '/store/invoices', label: 'Invoices', icon: FileText, caps: ['store_orders_manage'] },
       { to: '/store/disputes', label: 'Disputes', icon: Gavel, caps: ['store_orders_manage'] },
       { to: '/store/reconciliation', label: 'Reconciliation', icon: Scale, caps: ['store_orders_manage'] },
+      { to: '/store/settlements', label: 'Razorpay settlements', icon: Landmark, caps: ['store_orders_manage'] },
     ],
   },
   {
@@ -177,11 +182,13 @@ export const STORE_NAV: NavGroup[] = [
       { to: '/store/customers', label: 'Customers', icon: Users, caps: ['store_customers_view'] },
       { to: '/store/members', label: 'Members', icon: BadgeCheck, caps: ['store_customers_view'] },
       { to: '/store/push', label: 'Push', icon: Send, caps: ['store_customers_manage'] },
+      { to: '/store/privacy-requests', label: 'Privacy requests', icon: ShieldCheck, caps: ['store_privacy_manage'] },
     ],
   },
   {
     heading: 'Administration',
     items: [
+      { to: '/store/setup', label: 'Setup checklist', icon: ClipboardCheck, caps: ['store_settings_manage'] },
       { to: '/store/settings', label: 'Settings', icon: Settings, caps: ['store_settings_manage'] },
       { to: '/store/business', label: 'Business details', icon: Building2, caps: ['store_settings_manage'] },
       { to: '/store/membership-settings', label: 'Membership', icon: Award, caps: ['store_settings_manage'] },

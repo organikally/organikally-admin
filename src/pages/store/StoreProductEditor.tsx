@@ -11,6 +11,9 @@ import { formatPaise, num } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { useToast } from '@/components/ui/Toast';
 import { checkGstRate, checkHsn } from '@/lib/tax';
+import { weightProblem } from '@/lib/commerce';
+import { StockItemDialog } from '@/components/store/StockDialogs';
+import { Plus } from 'lucide-react';
 import type { StoreProductAdmin, StoreProductInput } from '@/api/types';
 
 interface ProductDraft {
@@ -32,6 +35,7 @@ interface ProductDraft {
   low_stock_threshold: string;
   hsn: string;
   gst_rate: string;
+  weight_grams: string;
 }
 
 const EMPTY: ProductDraft = {
@@ -53,6 +57,7 @@ const EMPTY: ProductDraft = {
   low_stock_threshold: '',
   hsn: '',
   gst_rate: '',
+  weight_grams: '',
 };
 
 function toDraft(p: StoreProductAdmin): ProductDraft {
@@ -80,6 +85,7 @@ function toDraft(p: StoreProductAdmin): ProductDraft {
     low_stock_threshold: p.low_stock_threshold != null ? String(p.low_stock_threshold) : '',
     hsn: p.hsn ?? '',
     gst_rate: p.gst_rate_percent != null ? String(p.gst_rate_percent) : '',
+    weight_grams: p.weight_grams != null ? String(p.weight_grams) : '',
   };
 }
 
@@ -104,6 +110,8 @@ function toInput(d: ProductDraft): StoreProductInput {
     // Blank clears the field. Nothing is ever filled in for the person.
     hsn: checkHsn(d.hsn).value,
     gst_rate_percent: checkGstRate(d.gst_rate).value,
+    // Optional: blank clears it. A product without a weight is flagged, never blocked.
+    weight_grams: d.weight_grams.trim() === '' ? null : Number(d.weight_grams),
   };
 }
 
@@ -115,6 +123,8 @@ export function StoreProductEditorPage() {
   const toast = useToast();
 
   const [draft, setDraft] = useState<ProductDraft>(EMPTY);
+  const [newItem, setNewItem] = useState(false);
+  const cats = useQuery({ queryKey: ['store', 'categories'], queryFn: storeApi.categories, staleTime: 60_000 });
 
   const product = useQuery({
     queryKey: ['store', 'product', id],
@@ -179,6 +189,7 @@ export function StoreProductEditorPage() {
   const p = product.data;
   const hsnCheck = checkHsn(draft.hsn);
   const rateCheck = checkGstRate(draft.gst_rate);
+  const weightError = weightProblem(draft.weight_grams, 1, 50000, { allowBlank: true });
   const valid =
     draft.sku_id.trim() &&
     draft.name.trim() &&
@@ -186,7 +197,8 @@ export function StoreProductEditorPage() {
     draft.price !== '' &&
     Number(draft.price) >= 0 &&
     hsnCheck.ok &&
-    rateCheck.ok;
+    rateCheck.ok &&
+    !weightError;
 
   return (
     <div>
@@ -235,6 +247,10 @@ export function StoreProductEditorPage() {
           <Meta label="Sellable" value={num(p.sellable_qty ?? 0)} />
           <Meta label="List price" value={formatPaise(p.price_paise)} />
           <span className="flex items-center gap-2">
+            <span className="text-ink-faint">Weight</span>
+            {p.weight_grams ? <span className="font-medium tnum">{p.weight_grams} g</span> : <Pill tone="warning">not entered</Pill>}
+          </span>
+          <span className="flex items-center gap-2">
             <span className="text-ink-faint">GST invoice</span>
             {p.tax_ready ? <Pill tone="success">ready</Pill> : <Pill tone="warning">tax details missing</Pill>}
           </span>
@@ -263,12 +279,23 @@ export function StoreProductEditorPage() {
                     ))}
                   </select>
                 </Field>
+                <div className="mt-1.5">
+                  <Button variant="ghost" className="h-8 px-2" onClick={() => setNewItem(true)}>
+                    <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    Create a new stock item
+                  </Button>
+                </div>
               </div>
               <Field label="Name" required>
                 <input className="input" value={draft.name} onChange={(e) => patch('name', e.target.value)} />
               </Field>
               <Field label="Category" required>
-                <input className="input" value={draft.category} onChange={(e) => patch('category', e.target.value)} placeholder="Oils / Pulses / Sweeteners" />
+                <input className="input" list="product-categories" value={draft.category} onChange={(e) => patch('category', e.target.value)} placeholder="Oils / Pulses / Sweeteners" />
+                <datalist id="product-categories">
+                  {(cats.data?.items ?? []).map((c) => (
+                    <option key={c.name} value={c.name} />
+                  ))}
+                </datalist>
               </Field>
               <div className="col-span-2">
                 <Field label="Subtitle" hint="Short tagline shown under the name">
@@ -324,6 +351,17 @@ export function StoreProductEditorPage() {
                   value={draft.low_stock_threshold}
                   onChange={(e) => patch('low_stock_threshold', e.target.value)}
                 />
+              </Field>
+              <Field label="Weight of one pack (grams)" hint="Used to suggest the parcel weight when you book a courier. Optional; 1 to 50,000.">
+                <input
+                  className={`input tnum ${weightError ? 'border-danger' : ''}`}
+                  inputMode="numeric"
+                  maxLength={5}
+                  value={draft.weight_grams}
+                  aria-invalid={!!weightError}
+                  onChange={(e) => patch('weight_grams', e.target.value.replace(/[^\d]/g, ''))}
+                />
+                {weightError && <span className="mt-1 block text-xs text-danger">{weightError}</span>}
               </Field>
             </div>
           </Card>
@@ -444,6 +482,23 @@ export function StoreProductEditorPage() {
           )}
         </div>
       </div>
+
+      {newItem && (
+        <StockItemDialog
+          onClose={() => setNewItem(false)}
+          onCreated={(r) => {
+            // The new item is picked for this product. The list is refreshed so it appears in the picker.
+            void skuQuery.refetch().then(() => {
+              patch('sku_id', r.sku.id);
+              setDraft((d) => ({
+                ...d,
+                category: d.category || (r.sku.category ?? ''),
+                name: d.name || r.sku.name,
+              }));
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

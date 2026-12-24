@@ -66,6 +66,14 @@ const StoreInvoicesPage = lazy(() => import('@/pages/store/StoreInvoices').then(
 const StoreDisputesPage = lazy(() => import('@/pages/store/StoreDisputes').then((m) => ({ default: m.StoreDisputesPage })));
 const StoreReconciliationPage = lazy(() => import('@/pages/store/StoreReconciliation').then((m) => ({ default: m.StoreReconciliationPage })));
 const StoreBusinessSettingsPage = lazy(() => import('@/pages/store/StoreBusinessSettings').then((m) => ({ default: m.StoreBusinessSettingsPage })));
+const StoreStockPage = lazy(() => import('@/pages/store/StoreStock').then((m) => ({ default: m.StoreStockPage })));
+const StoreSetupPage = lazy(() => import('@/pages/store/StoreSetup').then((m) => ({ default: m.StoreSetupPage })));
+const StoreSettlementsPage = lazy(() => import('@/pages/store/StoreSettlements').then((m) => ({ default: m.StoreSettlementsPage })));
+const StorePrivacyRequestsPage = lazy(() => import('@/pages/store/StorePrivacyRequests').then((m) => ({ default: m.StorePrivacyRequestsPage })));
+const StorePrivacyDetailPage = lazy(() => import('@/pages/store/StorePrivacyDetail').then((m) => ({ default: m.StorePrivacyDetailPage })));
+const PackingSlipPage = lazy(() => import('@/pages/store/StorePrint').then((m) => ({ default: m.PackingSlipPage })));
+const LabelPage = lazy(() => import('@/pages/store/StorePrint').then((m) => ({ default: m.LabelPage })));
+const PickListPage = lazy(() => import('@/pages/store/StorePrint').then((m) => ({ default: m.PickListPage })));
 const StorePushCampaignsPage = lazy(() => import('@/pages/store/StorePushCampaigns').then((m) => ({ default: m.StorePushCampaignsPage })));
 
 export default function App() {
@@ -484,6 +492,70 @@ function AuthedRoutes() {
         element={
           <RequireCap caps={['store_settings_manage']}>
             <StoreBusinessSettingsPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/stock"
+        element={
+          <RequireCap caps={['store_products_manage']}>
+            <StoreStockPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/setup"
+        element={
+          <RequireCap caps={['store_settings_manage']}>
+            <StoreSetupPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/settlements"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <StoreSettlementsPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/privacy-requests"
+        element={
+          <RequireCap caps={['store_privacy_manage']}>
+            <StorePrivacyRequestsPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/privacy-requests/:id"
+        element={
+          <RequireCap caps={['store_privacy_manage']}>
+            <StorePrivacyDetailPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/orders/pick-list"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <PickListPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/orders/:id/packing-slip"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <PackingSlipPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/orders/:id/label"
+        element={
+          <RequireCap caps={['store_orders_manage']}>
+            <LabelPage />
           </RequireCap>
         }
       />

@@ -11,9 +11,13 @@ import { DataTable } from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
 import { formatPaise, formatPaiseCompact, num, dateShort } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import { SetupChecklist } from '@/components/store/SetupChecklist';
+import { DailySales } from '@/components/store/DailySales';
+import { useAuth } from '@/auth/AuthContext';
 import type { StoreLowStockItem, StoreRecentOrder } from '@/api/types';
 
 export function StoreDashboardPage() {
+  const { can } = useAuth();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
 
@@ -78,6 +82,8 @@ export function StoreDashboardPage() {
           </div>
         }
       />
+
+      {can('store_settings_manage') && <SetupChecklist compact />}
 
       {query.isLoading ? (
         <LoadingState />
@@ -152,6 +158,8 @@ export function StoreDashboardPage() {
               />
             </Card>
           </div>
+
+          <DailySales />
 
           <Card className="mt-4" pad={false}>
             <div className="flex items-center justify-between border-b border-line px-4 py-3">

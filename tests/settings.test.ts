@@ -133,3 +133,26 @@ test('changes that can stop customers ordering or paying need a confirmation', (
   const calm = { ...toSettingsForm(cfg), flat_fee: '60' };
   assert.equal(riskyChanges(cfg, buildSettingsPatch(cfg, calm).patch, calm).length, 0);
 });
+
+test('the packaging allowance is a whole number of grams from 0 to 5,000 and only sent when changed', () => {
+  const withAllowance = { ...cfg, packaging_allowance_grams: 100 };
+  assert.deepEqual(buildSettingsPatch(withAllowance, toSettingsForm(withAllowance)).patch, {});
+  assert.deepEqual(
+    buildSettingsPatch(withAllowance, { ...toSettingsForm(withAllowance), packaging_allowance_grams: '150' }).patch,
+    { packaging_allowance_grams: 150 },
+  );
+  assert.deepEqual(
+    buildSettingsPatch(withAllowance, { ...toSettingsForm(withAllowance), packaging_allowance_grams: '0' }).patch,
+    { packaging_allowance_grams: 0 },
+  );
+  assert.match(
+    buildSettingsPatch(withAllowance, { ...toSettingsForm(withAllowance), packaging_allowance_grams: '5001' }).errors.packaging_allowance_grams ?? '',
+    /between 0 and 5,?000/,
+  );
+  assert.match(
+    buildSettingsPatch(withAllowance, { ...toSettingsForm(withAllowance), packaging_allowance_grams: '' }).errors.packaging_allowance_grams ?? '',
+    /cannot be empty/,
+  );
+  // An older server that does not send it: nothing is invented and nothing is sent.
+  assert.deepEqual(buildSettingsPatch(cfg, toSettingsForm(cfg)).patch, {});
+});

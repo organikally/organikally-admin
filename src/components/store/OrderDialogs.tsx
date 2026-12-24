@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { storeApi } from '@/api/storeClient';
+import { gramsLabel, weightProblem } from '@/lib/commerce';
 import { Modal } from '@/components/ui/Modal';
 import { Button, Field } from '@/components/ui/primitives';
 import { ConfirmDialog, Facts, Notice } from '@/components/store/ConfirmDialog';
@@ -326,9 +329,21 @@ export function BookCourierDialog({
   onClose,
   onSubmit,
 }: Common & { provider: string; onSubmit: (weightGrams: number) => void }) {
-  const [weight, setWeight] = useState('500');
+  // The server works out a starting weight: pack weights times quantities plus the packaging allowance.
+  const suggestion = useQuery({
+    queryKey: ['store', 'order', order.id, 'shipping-weight'],
+    queryFn: () => storeApi.orders.shippingWeight(order.id),
+    staleTime: 0,
+    retry: false,
+  });
+  const [weight, setWeight] = useState('');
+  const [typed, setTyped] = useState(false);
+  useEffect(() => {
+    if (!typed && suggestion.data) setWeight(String(suggestion.data.suggested_weight_grams));
+  }, [suggestion.data, typed]);
+  const problem = weightProblem(weight, 50, 30000);
   const w = Number(weight);
-  const valid = weight.trim() !== '' && Number.isInteger(w) && w >= 50 && w <= 30000;
+  const s = suggestion.data;
   return (
     <ConfirmDialog
       open
@@ -338,7 +353,7 @@ export function BookCourierDialog({
       onConfirm={() => onSubmit(w)}
       busy={busy}
       error={error}
-      disabled={!valid}
+      disabled={!!problem || suggestion.isLoading}
       facts={[
         { label: 'Courier service', value: provider },
         { label: 'Order', value: order.code },
@@ -350,9 +365,34 @@ export function BookCourierDialog({
         be undone from here; a booking made by mistake has to be cancelled with the courier.
       </p>
       <Field label="Parcel weight (grams)" hint="Between 50 and 30,000.">
-        <input className="input tnum" inputMode="numeric" value={weight} onChange={(e) => setWeight(e.target.value.replace(/[^\d]/g, ''))} />
+        <input
+          className="input tnum"
+          inputMode="numeric"
+          value={weight}
+          disabled={suggestion.isLoading}
+          placeholder={suggestion.isLoading ? 'Working out the weight…' : ''}
+          onChange={(e) => {
+            setTyped(true);
+            setWeight(e.target.value.replace(/[^\d]/g, ''));
+          }}
+        />
       </Field>
-      {weight !== '' && !valid && <p className="text-xs text-danger">Enter a whole number from 50 to 30,000.</p>}
+      {s && (
+        <p className="text-xs text-ink-faint">
+          {s.basis === 'items'
+            ? `Suggested ${gramsLabel(s.suggested_weight_grams)}: items ${gramsLabel(s.items_weight_grams)} plus ${gramsLabel(s.packaging_allowance_grams)} packaging.`
+            : s.basis === 'partial'
+              ? `Suggested ${gramsLabel(s.suggested_weight_grams)}, but some products have no weight entered, so it is too low.`
+              : `No product has a weight entered, so ${gramsLabel(s.suggested_weight_grams)} is a rough default.`}
+        </p>
+      )}
+      {s && s.products_without_weight.length > 0 && (
+        <Notice tone="warning">Weight is missing for: {s.products_without_weight.join(', ')}. Check the weight before booking, and enter pack weights on the products.</Notice>
+      )}
+      {suggestion.isError && (
+        <Notice tone="warning">The suggested weight could not be worked out. Type the weight of the parcel.</Notice>
+      )}
+      {weight !== '' && problem && <p className="text-xs text-danger">{problem}</p>}
     </ConfirmDialog>
   );
 }

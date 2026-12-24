@@ -653,6 +653,9 @@ export interface StoreProductAdmin extends BaseDoc {
   canonical_path?: string | null;
   gtin?: string | null;
   brand: string;
+  /** Grams in one pack (COMMERCE_API 12.4). Optional: a product without one is flagged, not blocked. */
+  weight_grams?: number | null;
+  weight_missing?: boolean;
   // GST (COMMERCE_API 2.8). Nothing is defaulted: blank means not filled in.
   hsn?: string | null;
   gst_rate_bps?: number | null;
@@ -694,6 +697,8 @@ export interface StoreProductInput {
   seo_description?: string;
   canonical_path?: string;
   gtin?: string;
+  /** Grams in one pack, 1 to 50,000. `null` clears it. */
+  weight_grams?: number | null;
   /** 4, 6 or 8 digits. `null` clears it. */
   hsn?: string | null;
   /** 0 to 40, up to two decimals. `0` is a real rate; `null` clears it. */
@@ -824,6 +829,8 @@ export interface Shipment {
   tracking_status?: string | null;
   tracking_stage?: CourierStage;
   last_tracking_at?: string | null;
+  /** The courier's own label link (https only). */
+  label_url?: string | null;
 }
 
 export type RefundStatus = 'pending' | 'processed' | 'failed';
@@ -978,6 +985,9 @@ export interface StoreOrderAdmin extends StoreOrderView {
   returns?: StoreReturnAdmin[];
   /** Only on GET /orders/{id}: the last 50 customer messages for this order. */
   messages?: StoreMessageRow[];
+  /** Only on GET /orders/{id}: what an uploaded Razorpay settlement report says about this payment. */
+  settlement?: import('./commerceTypes').OrderSettlement | null;
+  courier_label_url?: string | null;
 }
 
 // ---------- coupons (§4.4) ----------
@@ -1067,6 +1077,8 @@ export interface StoreConfig {
   order_prefix: string;
   payment_ttl_min: number;
   return_window_hours?: number;
+  /** Grams added to the items' weight when a courier is booked (0 to 5,000, default 100). */
+  packaging_allowance_grams?: number;
   /** Seller details for GST invoices (COMMERCE_API 2.8). */
   business?: BusinessSettings;
 }
@@ -1087,6 +1099,7 @@ export interface StoreConfigInput {
   support_phone?: string | null;
   payment_ttl_min?: number;
   return_window_hours?: number;
+  packaging_allowance_grams?: number;
 }
 
 export interface BusinessProblem {
@@ -1713,6 +1726,8 @@ export interface DisputeAdmin {
 }
 
 export interface ReconciliationSummary {
+  /** Stock holds that could not be given back and are not fixed yet (the recount fixes them). */
+  stock_release_failures?: number;
   orders_needing_review: number;
   events_in_error: number;
   events_unmatched: number;
