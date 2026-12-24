@@ -244,6 +244,8 @@ export interface WarehouseCreated {
 
 export interface ReceiveBody {
   sku_id: string;
+  /** One per delivery. Sending the same id again changes nothing, so a retry cannot count twice. */
+  request_id?: string;
   qty: number;
   warehouse_id?: string;
   supplier?: string;

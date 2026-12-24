@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { storeApi } from '@/api/storeClient';
+import { newIdempotencyKey } from '@/api/http';
 import { Button, ErrorState, Field, Skeleton, Spinner } from '@/components/ui/primitives';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
@@ -64,6 +65,8 @@ export function ReceiveDialog({
     note: '',
   });
   const [show, setShow] = useState(false);
+  // One id for this delivery: a double click or a retry after a dropped connection is not counted twice.
+  const [requestId] = useState(() => newIdempotencyKey());
   const runner = useActionRunner(() => invalidateStock(qc));
   const check = checkReceive(f);
   const set = <K extends keyof ReceiveForm>(k: K, v: ReceiveForm[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -75,7 +78,7 @@ export function ReceiveDialog({
   function submit() {
     setShow(true);
     if (!check.ok || !check.body) return;
-    const body = check.body;
+    const body = { ...check.body, request_id: requestId };
     void runner.run('receive', () => storeApi.stock.receive(body), {
       inline: true,
       checkFirst: true,
