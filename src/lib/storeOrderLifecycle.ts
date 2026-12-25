@@ -26,6 +26,8 @@ export function isStoreTerminal(status: StoreOrderStatus): boolean {
 
 /** The slice of an admin order the action rules read. */
 export interface OrderFacts {
+  /** The parcel steps the server allows now. */
+  parcel_updates?: string[];
   status: StoreOrderStatus;
   payment_status: PaymentStatus;
   total_paise: number;
@@ -183,7 +185,12 @@ export function availableStoreActions(
           ? no('This parcel was shipped by hand: there is no courier here to ask.')
           : yes;
 
-  const deliver: ActionState = o.status === 'shipped' ? yes : no('Only a shipped order can be delivered.');
+  const deliver: ActionState =
+    o.status !== 'shipped'
+      ? no('Only a shipped order can be delivered.')
+      : o.parcel_updates && !o.parcel_updates.includes('delivered')
+        ? no('This parcel is coming back or already back.')
+        : yes;
 
   let cancel: ActionState;
   if (!CANCELLABLE.includes(o.status)) {

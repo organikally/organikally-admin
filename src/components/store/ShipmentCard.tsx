@@ -93,7 +93,7 @@ export function ShipmentCard({
         />
         {sh?.tracking_status && (
           <Row
-            label="Courier says"
+            label={real ? 'Courier says' : 'Latest update'}
             value={
               <span className="break-words">
                 {sh.tracking_status}

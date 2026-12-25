@@ -19,7 +19,7 @@ export function StoreCustomerDetailPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const canManage = can('store_customers_manage');
 
   const customer = useQuery({ queryKey: ['store', 'customer', id], queryFn: () => storeApi.customers.get(id) });
@@ -39,6 +39,16 @@ export function StoreCustomerDetailPage() {
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+
+  const testBuyer = useMutation({
+    mutationFn: (enabled: boolean) => storeApi.customers.setTestBuyer(id, enabled),
+    onSuccess: (next) => {
+      toast.success(next.test_buyer_until ? 'This account can now pay ₹1 per item for 24 hours.' : 'Test orders turned off.');
+      qc.invalidateQueries({ queryKey: ['store', 'customer', id] });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
 
   if (customer.isLoading) return <LoadingState />;
   if (customer.isError || !customer.data)
@@ -67,6 +77,18 @@ export function StoreCustomerDetailPage() {
               <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
               All customers
             </Button>
+            {canManage && isAdmin && !blocked && (
+              <Button
+                variant="secondary"
+                disabled={testBuyer.isPending}
+                onClick={() => {
+                  if (c.test_buyer_until) testBuyer.mutate(false);
+                  else if (confirm(`Let ${c.email} pay only ₹1 per item, delivered to any pincode, for 24 hours?`)) testBuyer.mutate(true);
+                }}
+              >
+                {c.test_buyer_until ? 'Stop ₹1 test orders' : 'Allow ₹1 test orders'}
+              </Button>
+            )}
             {canManage &&
               (blocked ? (
                 <Button disabled={setStatus.isPending} onClick={() => setStatus.mutate('active')}>
@@ -92,6 +114,7 @@ export function StoreCustomerDetailPage() {
           <CardHeader title="Profile" />
           <dl className="space-y-2 text-sm">
             <Row label="Status" value={<CustomerStatusPill status={c.status} />} />
+            {c.test_buyer_until && <Row label="₹1 test orders until" value={dateTime(c.test_buyer_until)} />}
             <Row label="Email" value={c.email} />
             <Row label="Email verified" value={c.email_verified ? <Pill tone="success">yes</Pill> : <Pill tone="warning">no</Pill>} />
             <Row label="Phone" value={c.phone ?? '—'} />

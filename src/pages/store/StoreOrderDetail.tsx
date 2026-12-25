@@ -36,6 +36,7 @@ import {
 import { DataTable } from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
 import { ConfirmDialog, Notice } from '@/components/store/ConfirmDialog';
+import { ParcelDesk } from '@/components/store/ParcelDesk';
 import { ShipmentCard } from '@/components/store/ShipmentCard';
 import { Timeline } from '@/components/store/Timeline';
 import type { TimelineItem } from '@/components/store/Timeline';
@@ -436,6 +437,12 @@ export function StoreOrderDetailPage() {
         )}
       </div>
 
+      {o.is_test && (
+        <Notice tone="info" className="mb-4">
+          <span className="font-semibold">Test order.</span> Paid at ₹1. It gets no GST invoice and is not counted in sales.
+        </Notice>
+      )}
+
       <Card className="mb-4">
         <StoreStepper current={o.status} cancelling={cancelling} />
       </Card>
@@ -626,6 +633,8 @@ export function StoreOrderDetailPage() {
               <Row label="Razorpay payment" value={<Mono>{o.razorpay_payment_id ?? '—'}</Mono>} />
             </dl>
           </Card>
+
+          {canOrders && <ParcelDesk order={o} onChanged={done} onReload={reload} />}
 
           <ShipmentCard
             o={o}

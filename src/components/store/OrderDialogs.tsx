@@ -282,7 +282,7 @@ export function ShipDialog({
   const [url, setUrl] = useState('');
   const urlTrim = url.trim();
   const urlBad = urlTrim !== '' && !isSafeHttpUrl(urlTrim);
-  const valid = courier.trim() !== '' && awb.trim() !== '' && !urlBad;
+  const valid = courier.trim() !== '' && !urlBad;
   return (
     <Modal
       open
@@ -307,9 +307,9 @@ export function ShipDialog({
       <div className="space-y-3">
         <Notice tone="info">{STORE_ACTION_NOTE.ship}</Notice>
         <Field label="Courier" required>
-          <input className="input" maxLength={100} value={courier} onChange={(e) => setCourier(e.target.value)} placeholder="Delhivery, BlueDart…" />
+          <input className="input" maxLength={100} value={courier} onChange={(e) => setCourier(e.target.value)} placeholder="Our own delivery, BlueDart…" />
         </Field>
-        <Field label="AWB / tracking number" required>
+        <Field label="AWB / tracking number" hint="Leave blank if we deliver it ourselves.">
           <input className="input tnum" maxLength={100} value={awb} onChange={(e) => setAwb(e.target.value)} />
         </Field>
         <Field label="Tracking link" hint="Optional. Must start with https://">

@@ -1,3 +1,4 @@
+import { complaintFlag } from '@/lib/parcel';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -93,7 +94,16 @@ export function StoreTicketsPage() {
     },
     { key: 'category', header: 'Topic', render: (t) => categoryLabel(t.category) },
     { key: 'order', header: 'Order', render: (t) => <span className="tnum">{t.order_code ?? '—'}</span> },
-    { key: 'status', header: 'Status', render: (t) => <TicketStatusPill status={t.status} /> },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (t) => (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <TicketStatusPill status={t.status} />
+          {complaintFlag(t) && <Pill tone="danger">{complaintFlag(t)}</Pill>}
+        </span>
+      ),
+    },
     {
       key: 'updated',
       header: 'Updated',

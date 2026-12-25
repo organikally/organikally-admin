@@ -45,7 +45,8 @@ const PARCEL: Record<string, { label: string; tone: Tone }> = {
   undelivered: { label: 'Could not deliver', tone: 'danger' },
   rto: { label: 'Coming back to us', tone: 'warning' },
   returned: { label: 'Back with us', tone: 'warning' },
-  lost: { label: 'Lost or damaged', tone: 'danger' },
+  lost: { label: 'Lost', tone: 'danger' },
+  damaged: { label: 'Damaged', tone: 'danger' },
   cancelled: { label: 'Cancelled by courier', tone: 'warning' },
 };
 
@@ -60,7 +61,7 @@ export function parcelStateTone(state: ParcelState | string | null | undefined):
 
 /** The parcel states where a person must look at the parcel. */
 export function isProblemState(state: string | null | undefined): boolean {
-  return !!state && ['pickup_exception', 'exception', 'undelivered', 'lost', 'cancelled'].includes(state);
+  return !!state && ['pickup_exception', 'exception', 'undelivered', 'lost', 'damaged', 'cancelled'].includes(state);
 }
 
 const STEP_LABEL: Record<string, string> = {
@@ -143,7 +144,7 @@ export function providerReadiness(p: CourierProviderStatus): { ok: boolean; text
   };
 }
 
-export type ShipmentTab = '' | 'waiting_pickup' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'delivery_failed' | 'returning' | 'booking_incomplete';
+export type ShipmentTab = '' | 'waiting_pickup' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'delivery_failed' | 'returning' | 'lost_or_damaged' | 'booking_incomplete';
 
 export const SHIPMENT_TABS: { value: ShipmentTab; label: string }[] = [
   { value: '', label: 'All' },
@@ -153,6 +154,7 @@ export const SHIPMENT_TABS: { value: ShipmentTab; label: string }[] = [
   { value: 'delivered', label: 'Delivered' },
   { value: 'delivery_failed', label: 'Could not deliver' },
   { value: 'returning', label: 'Coming back' },
+  { value: 'lost_or_damaged', label: 'Lost or damaged' },
   { value: 'booking_incomplete', label: 'Booking not finished' },
 ];
 
@@ -171,7 +173,8 @@ export function shipmentNeedsLook(r: Pick<ShipmentRow, 'stale' | 'parcel_state' 
 
 export function shipmentWhy(r: Pick<ShipmentRow, 'stale' | 'parcel_state' | 'booking' | 'needs_reconciliation'>, staleHours: number): string | null {
   if (r.booking?.state === 'failed' || r.booking?.state === 'partial') return 'Booking not finished';
-  if (r.parcel_state === 'lost') return 'Lost or damaged';
+  if (r.parcel_state === 'lost') return 'Lost';
+  if (r.parcel_state === 'damaged') return 'Damaged';
   if (r.parcel_state === 'undelivered') return 'Could not deliver';
   if (r.parcel_state === 'pickup_exception') return 'Pickup problem';
   if (r.parcel_state === 'exception') return 'Courier reports a problem';

@@ -857,7 +857,22 @@ export interface StrayRefund {
   reason?: string | null;
 }
 
+export type ParcelEvent =
+  | 'picked_up'
+  | 'in_transit'
+  | 'out_for_delivery'
+  | 'delivery_failed'
+  | 'returning'
+  | 'returned'
+  | 'lost'
+  | 'damaged'
+  | 'delivered';
+
 export interface TrackingEvent {
+  /** Entered by hand by staff. */
+  manual?: boolean;
+  /** Staff only. */
+  note?: string | null;
   status: string;
   stage: CourierStage;
   at: string;
@@ -946,6 +961,11 @@ export interface StoreOrderView {
 }
 
 export interface StoreOrderAdmin extends StoreOrderView {
+  is_test?: boolean;
+  reshipped_as?: string | null;
+  parcel_updates?: ParcelEvent[];
+  can_send_again?: boolean;
+  can_change_address?: boolean;
   customer_id: string;
   customer_name?: string;
   customer_email?: string;
@@ -1052,6 +1072,8 @@ export interface CustomerOrderSummary {
 }
 
 export interface CustomerAdmin {
+  /** Set while this account may place Rs 1 test orders. */
+  test_buyer_until?: string | null;
   id: string;
   name: string;
   email: string;
@@ -1604,6 +1626,11 @@ export interface TicketMessage {
 }
 
 export interface TicketAdmin {
+  first_reply_at?: string | null;
+  reply_due_at?: string;
+  resolve_due_at?: string;
+  reply_overdue?: boolean;
+  resolve_overdue?: boolean;
   id: string;
   code: string;
   subject: string;
@@ -1763,6 +1790,7 @@ export interface CourierBooking {
 
 /** The finer parcel state, for staff only. */
 export type ParcelState =
+  | 'damaged'
   | 'pickup_pending'
   | 'pickup_exception'
   | 'picked_up'

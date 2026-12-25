@@ -94,6 +94,8 @@ import type {
   StoreProductStatus,
   StoreReviewAdmin,
   WalletAdmin,
+  Address,
+  ParcelEvent,
 } from './types';
 
 const P = '/admin/store';
@@ -258,6 +260,15 @@ export const storeOrders = {
       headers: refundKey ? { 'X-Refund-Idempotency': refundKey } : undefined,
       timeoutMs: 60_000,
     }),
+  parcelUpdate: (
+    id: string,
+    body: { event: ParcelEvent; reason?: string; location?: string; note?: string; restock?: boolean },
+  ) => request<StoreOrderAdmin>(`${P}/orders/${id}/parcel-update`, { method: 'POST', body, timeoutMs: 60_000 }),
+  sendAgain: (id: string) => request<StoreOrderAdmin>(`${P}/orders/${id}/send-again`, { method: 'POST', timeoutMs: 60_000 }),
+  changeAddress: (id: string, body: Address) =>
+    request<StoreOrderAdmin>(`${P}/orders/${id}/address`, { method: 'PATCH', body }),
+  complaint: (id: string, body: { channel: string; category: string; subject: string; body: string }) =>
+    request<{ id: string; code: string }>(`${P}/orders/${id}/complaint`, { method: 'POST', body }),
   markReturned: (id: string, restock: boolean) =>
     request<StoreOrderAdmin>(`${P}/orders/${id}/mark-returned`, {
       method: 'POST',
@@ -469,6 +480,8 @@ export const storeCustomers = {
   get: (id: string) => request<CustomerAdmin>(`${P}/customers/${id}`),
   setStatus: (id: string, status: CustomerStatus) =>
     request<CustomerAdmin>(`${P}/customers/${id}`, { method: 'PATCH', body: { status } }),
+  setTestBuyer: (id: string, enabled: boolean) =>
+    request<CustomerAdmin>(`${P}/customers/${id}/test-buyer`, { method: 'POST', body: { enabled } }),
 };
 
 // ---------- Promotions (store_products_manage, §6.5) ----------
