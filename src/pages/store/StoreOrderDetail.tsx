@@ -629,6 +629,7 @@ export function StoreOrderDetailPage() {
               {o.payment_expires_at && o.status === 'pending_payment' && <Row label="Pay by" value={dateTime(o.payment_expires_at)} />}
               {o.customer_cancelled && <Row label="Cancelled by" value="The customer" />}
               {o.cancel_reason && <Row label="Cancel reason" value={<span className="break-words">{o.cancel_reason}</span>} />}
+              {o.paid_with && <Row label="Paid with" value={o.paid_with.label} />}
               <Row label="Razorpay order" value={<Mono>{o.razorpay_order_id ?? '—'}</Mono>} />
               <Row label="Razorpay payment" value={<Mono>{o.razorpay_payment_id ?? '—'}</Mono>} />
             </dl>
@@ -1013,13 +1014,13 @@ function StoreStepper({ current, cancelling }: { current: StoreOrderStatus; canc
   const idx = STORE_ORDER_FLOW.indexOf(current);
   return (
     <div>
-      <div className="flex items-center overflow-x-auto pb-1">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-0 sm:overflow-x-auto sm:pb-1">
         {STORE_ORDER_FLOW.map((s, i) => {
           const done = i < idx;
           const active = i === idx;
           return (
             <div key={s} className="flex items-center">
-              <div className="flex flex-col items-center gap-1 px-1">
+              <div className="flex items-center gap-2 sm:flex-col sm:gap-1 sm:px-1">
                 <span
                   className={clsx(
                     'tnum grid h-7 w-7 place-items-center rounded-full text-xs font-semibold',
@@ -1034,7 +1035,7 @@ function StoreStepper({ current, cancelling }: { current: StoreOrderStatus; canc
                   {s.replace(/_/g, ' ')}
                 </span>
               </div>
-              {i < STORE_ORDER_FLOW.length - 1 && <span className={clsx('mx-1 h-px w-6 sm:w-10', i < idx ? 'bg-success' : 'bg-line')} />}
+              {i < STORE_ORDER_FLOW.length - 1 && <span className={clsx('mx-1 hidden h-px sm:block sm:w-10', i < idx ? 'bg-success' : 'bg-line')} />}
             </div>
           );
         })}

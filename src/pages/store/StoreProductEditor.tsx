@@ -32,6 +32,8 @@ interface ProductDraft {
   og_image: string;
   images: string[];
   max_qty_per_order: string;
+  members_only: boolean;
+  early_access_until: string; // datetime-local, this device's time
   low_stock_threshold: string;
   hsn: string;
   gst_rate: string;
@@ -54,11 +56,21 @@ const EMPTY: ProductDraft = {
   og_image: '',
   images: [],
   max_qty_per_order: '',
+  members_only: false,
+  early_access_until: '',
   low_stock_threshold: '',
   hsn: '',
   gst_rate: '',
   weight_grams: '',
 };
+
+/** Server time to the value a datetime-local input expects. */
+function toLocalInput(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
 
 function toDraft(p: StoreProductAdmin): ProductDraft {
   return {
@@ -81,6 +93,8 @@ function toDraft(p: StoreProductAdmin): ProductDraft {
     gtin: p.gtin ?? '',
     og_image: p.og_image ?? '',
     images: p.images ?? [],
+    members_only: !!p.members_only,
+    early_access_until: toLocalInput(p.early_access_until),
     max_qty_per_order: p.max_qty_per_order != null ? String(p.max_qty_per_order) : '',
     low_stock_threshold: p.low_stock_threshold != null ? String(p.low_stock_threshold) : '',
     hsn: p.hsn ?? '',
@@ -105,6 +119,8 @@ function toInput(d: ProductDraft): StoreProductInput {
     seo_description: d.seo_description.trim() || undefined,
     canonical_path: d.canonical_path.trim() || undefined,
     gtin: d.gtin.trim() || undefined,
+    members_only: d.members_only,
+    early_access_until: d.early_access_until ? new Date(d.early_access_until).toISOString() : null,
     max_qty_per_order: d.max_qty_per_order === '' ? null : Number(d.max_qty_per_order),
     low_stock_threshold: d.low_stock_threshold === '' ? null : Number(d.low_stock_threshold),
     // Blank clears the field. Nothing is ever filled in for the person.
@@ -363,6 +379,32 @@ export function StoreProductEditorPage() {
                 />
                 {weightError && <span className="mt-1 block text-xs text-danger">{weightError}</span>}
               </Field>
+            </div>
+          </Card>
+
+          {/* Club */}
+          <Card>
+            <CardHeader title="Organikaly Club" subtitle="Keep this pack for members, for good or for a first few days." />
+            <div className="grid grid-cols-2 gap-3">
+              <label className="col-span-2 flex min-h-11 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4"
+                  checked={draft.members_only}
+                  onChange={(e) => patch('members_only', e.target.checked)}
+                />
+                Only Club members can buy this
+              </label>
+              <div className="col-span-2">
+              <Field label="Early access until" hint="Members only until then, open to everyone after. Blank = no early access.">
+                <input
+                  className="input"
+                  type="datetime-local"
+                  value={draft.early_access_until}
+                  onChange={(e) => patch('early_access_until', e.target.value)}
+                />
+              </Field>
+              </div>
             </div>
           </Card>
 

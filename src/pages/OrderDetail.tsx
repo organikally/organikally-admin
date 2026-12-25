@@ -317,13 +317,13 @@ function Stepper({ current }: { current: OrderStatus }) {
   }
   const idx = ORDER_FLOW.indexOf(current);
   return (
-    <div className="flex items-center overflow-x-auto">
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-0 sm:overflow-x-auto sm:pb-1">
       {ORDER_FLOW.map((s, i) => {
         const done = i < idx;
         const active = i === idx;
         return (
           <div key={s} className="flex items-center">
-            <div className="flex flex-col items-center gap-1 px-1">
+            <div className="flex items-center gap-2 sm:flex-col sm:gap-1 sm:px-1">
               <span
                 className={clsx(
                   'tnum grid h-7 w-7 place-items-center rounded-full text-xs font-semibold',
@@ -339,7 +339,7 @@ function Stepper({ current }: { current: OrderStatus }) {
               </span>
             </div>
             {i < ORDER_FLOW.length - 1 && (
-              <span className={clsx('mx-1 h-px w-8 sm:w-12', i < idx ? 'bg-success' : 'bg-line')} />
+              <span className={clsx('mx-1 hidden h-px sm:block sm:w-12', i < idx ? 'bg-success' : 'bg-line')} />
             )}
           </div>
         );

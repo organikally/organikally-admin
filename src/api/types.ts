@@ -653,6 +653,10 @@ export interface StoreProductAdmin extends BaseDoc {
   canonical_path?: string | null;
   gtin?: string | null;
   brand: string;
+  /** Only Club members can buy it. */
+  members_only?: boolean;
+  /** Members only until this moment, then everyone. */
+  early_access_until?: string | null;
   /** Grams in one pack (COMMERCE_API 12.4). Optional: a product without one is flagged, not blocked. */
   weight_grams?: number | null;
   weight_missing?: boolean;
@@ -697,6 +701,9 @@ export interface StoreProductInput {
   seo_description?: string;
   canonical_path?: string;
   gtin?: string;
+  members_only?: boolean;
+  /** ISO time with zone. `null` clears it. */
+  early_access_until?: string | null;
   /** Grams in one pack, 1 to 50,000. `null` clears it. */
   weight_grams?: number | null;
   /** 4, 6 or 8 digits. `null` clears it. */
@@ -972,6 +979,8 @@ export interface StoreOrderAdmin extends StoreOrderView {
   provider?: PaymentProvider;
   razorpay_order_id?: string | null;
   razorpay_payment_id?: string | null;
+  /** How it was paid, already masked (e.g. "UPI · ab••@okaxis"). */
+  paid_with?: { method: string; label: string } | null;
   razorpay_signature?: string | null;
   refund_events: RefundEvent[];
   refund_reason?: string | null;
@@ -1246,7 +1255,8 @@ export type CoinReason =
   | 'welcome_bonus'
   | 'admin_adjust'
   | 'refund_reversal'
-  | 'renewal_bonus';
+  | 'renewal_bonus'
+  | 'birthday_bonus';
 export type PushPlatform = 'ios' | 'android' | 'web';
 export type PushSegment = 'all' | 'members' | 'non_members' | 'customer_ids';
 
@@ -1328,6 +1338,8 @@ export interface MembershipPlanAdmin {
   max_redeem_pct_of_order: number;
   welcome_coins: number;
   renewal_bonus_coins: number;
+  /** Coins sent on a member's birthday. 0 turns it off. */
+  birthday_coins?: number;
   benefits: string[];
   active: boolean;
   created_at?: string;
@@ -1349,6 +1361,8 @@ export interface MembershipPlanInput {
   max_redeem_pct_of_order: number;
   welcome_coins: number;
   renewal_bonus_coins: number;
+  /** Coins sent on a member's birthday. 0 turns it off. */
+  birthday_coins?: number;
   benefits: string[];
   active: boolean;
 }

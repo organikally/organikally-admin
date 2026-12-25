@@ -127,6 +127,78 @@
     @apply transition-colors duration-200 hover:bg-surface;
   }
 
+  /* ---- Tables on a phone: one card per row (no sideways scrolling) ---- */
+  @media (max-width: 767px) {
+    .stack-table,
+    .stack-table tbody,
+    .stack-table tfoot {
+      @apply block w-full;
+    }
+    .stack-table thead {
+      @apply hidden;
+    }
+    .stack-table tr {
+      @apply flex w-full flex-col gap-1 px-3.5 py-3;
+    }
+    .stack-table td {
+      @apply flex min-w-0 items-start justify-between gap-3 p-0 text-right;
+      white-space: normal !important;
+      max-width: none !important;
+    }
+    .stack-table td::before {
+      content: attr(data-label);
+      @apply shrink-0 pt-0.5 text-left text-xs text-ink-faint;
+    }
+    .stack-table td > * {
+      @apply min-w-0;
+      max-width: 100% !important;
+      overflow-wrap: anywhere;
+    }
+    /* A cell with no column name (row actions) sits on the right by itself. */
+    .stack-table td[data-label='']:not(.stack-title) {
+      @apply justify-end;
+    }
+    .stack-table td.stack-title {
+      @apply block text-left text-[15px] font-semibold;
+      order: -1;
+    }
+    .stack-table td:empty {
+      @apply hidden;
+    }
+  }
+
+  /* ---- Fingers, not mice ---- */
+  @media (max-width: 767px) {
+    /* 16px stops iPhones zooming the page when a field is tapped. */
+    .input {
+      @apply h-11 text-base;
+    }
+    textarea.input {
+      @apply h-auto min-h-[5rem];
+    }
+    /* A "from ... to" pair shares the width instead of pushing past the edge. */
+    input[type='date'].input,
+    input[type='datetime-local'].input {
+      flex: 1 1 0;
+      min-width: 0;
+      width: 100%;
+      padding-left: 0.5rem;
+      padding-right: 0.5rem;
+      font-size: 16px;
+    }
+    .btn,
+    .btn-primary,
+    .btn-secondary,
+    .btn-ghost,
+    .btn-danger,
+    .btn-gold {
+      min-height: 2.75rem;
+    }
+    .td {
+      @apply text-[13.5px];
+    }
+  }
+
   /* ---- Eyebrow / section label ---- */
   .eyebrow {
     @apply text-[12px] font-semibold uppercase tracking-[0.16em] text-gold-ink;
@@ -158,5 +230,15 @@
     background: #fff !important;
     height: auto !important;
     overflow: visible !important;
+  }
+}
+
+/* Two-column forms are too narrow to type in on a phone: one field per row. */
+@media (max-width: 479px) {
+  .grid.grid-cols-2:has(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .grid.grid-cols-2:has(input:not([type='checkbox']):not([type='radio']), select, textarea) > .col-span-2 {
+    grid-column: 1 / -1;
   }
 }

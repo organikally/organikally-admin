@@ -35,6 +35,7 @@ const DEFAULT_PLAN: MembershipPlanAdmin = {
   max_redeem_pct_of_order: 20,
   welcome_coins: 200,
   renewal_bonus_coins: 0,
+  birthday_coins: 100,
   benefits: DEFAULT_BENEFITS,
   active: true,
 };
@@ -53,6 +54,7 @@ function toInput(d: MembershipPlanAdmin): MembershipPlanInput {
     max_redeem_pct_of_order: d.max_redeem_pct_of_order,
     welcome_coins: d.welcome_coins,
     renewal_bonus_coins: d.renewal_bonus_coins,
+    birthday_coins: d.birthday_coins,
     benefits: d.benefits.map((b) => b.trim()).filter(Boolean),
     active: d.active,
   };
@@ -215,6 +217,15 @@ export function StoreMembershipSettingsPage() {
                 min={0}
                 value={draft.renewal_bonus_coins}
                 onChange={(e) => update('renewal_bonus_coins', Number(e.target.value))}
+              />
+            </Field>
+            <Field label="Birthday coins" hint="Sent on a member's birthday. 0 turns it off.">
+              <input
+                className="input tnum"
+                type="number"
+                min={0}
+                value={draft.birthday_coins ?? 100}
+                onChange={(e) => update('birthday_coins', Number(e.target.value))}
               />
             </Field>
           </div>

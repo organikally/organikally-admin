@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { Bell, CheckCheck, ChevronRight } from 'lucide-react';
 import { notifications as notificationsApi, NOTIFICATIONS_MAX_LIMIT } from '@/api/client';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { DeviceAlertsCard } from '@/components/layout/DeviceAlerts';
 import { Button, Card, EmptyState, ErrorState, TableSkeleton } from '@/components/ui/primitives';
 import { Pill } from '@/components/ui/StatusPill';
 import { FilterBar } from '@/components/ui/Filters';
@@ -106,6 +107,8 @@ export function NotificationsPage() {
           </Button>
         }
       />
+
+      <DeviceAlertsCard />
 
       <Card pad={false}>
         <div className="p-3">
@@ -306,14 +309,14 @@ function Row({
               e.stopPropagation();
               onMarkRead();
             }}
-            className="cursor-pointer rounded-chip px-2 py-1 text-[11px] font-semibold text-ink-faint opacity-0 transition-opacity hover:bg-surface hover:text-ink group-hover:opacity-100 focus:opacity-100"
+            className="cursor-pointer rounded-chip px-2 py-1 text-[11px] font-semibold text-ink-faint transition-opacity hover:bg-surface hover:text-ink md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
           >
             Mark read
           </button>
         )}
         {linkable && (
           <ChevronRight
-            className="h-4 w-4 text-ink-faint opacity-0 transition-opacity group-hover:opacity-100"
+            className="h-4 w-4 text-ink-faint transition-opacity md:opacity-0 md:group-hover:opacity-100"
             strokeWidth={1.5}
           />
         )}

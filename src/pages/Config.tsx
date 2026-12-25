@@ -213,21 +213,21 @@ export function ConfigPage() {
               <p className="py-4 text-center text-sm text-ink-faint">No custom fields defined.</p>
             )}
             {draft.outlet_custom_fields.map((f, i) => (
-              <div key={i} className="grid grid-cols-12 items-center gap-2 rounded-chip border border-line p-2">
+              <div key={i} className="grid grid-cols-2 items-center gap-2 rounded-chip border border-line p-2 md:grid-cols-12">
                 <input
-                  className="input col-span-3"
+                  className="input md:col-span-3"
                   placeholder="key"
                   value={f.key}
                   onChange={(e) => updateCustomField(i, { key: e.target.value })}
                 />
                 <input
-                  className="input col-span-4"
+                  className="input md:col-span-4"
                   placeholder="Label"
                   value={f.label}
                   onChange={(e) => updateCustomField(i, { label: e.target.value })}
                 />
                 <select
-                  className="input col-span-2"
+                  className="input md:col-span-2"
                   value={f.type}
                   onChange={(e) => updateCustomField(i, { type: e.target.value as CustomFieldDef['type'] })}
                 >
@@ -237,7 +237,7 @@ export function ConfigPage() {
                     </option>
                   ))}
                 </select>
-                <label className="col-span-2 flex items-center gap-1 text-xs">
+                <label className="flex items-center gap-1 text-xs md:col-span-2">
                   <input
                     type="checkbox"
                     checked={f.required}
@@ -246,7 +246,7 @@ export function ConfigPage() {
                   required
                 </label>
                 <button
-                  className="col-span-1 grid cursor-pointer place-items-center justify-self-end rounded-chip p-1 text-danger transition-colors hover:bg-danger/10"
+                  className="grid cursor-pointer place-items-center justify-self-end md:col-span-1 rounded-chip p-1 text-danger transition-colors hover:bg-danger/10"
                   onClick={() => removeCustomField(i)}
                   aria-label="Remove"
                 >

@@ -598,6 +598,12 @@ export const notifications = {
     request<{ detail: string; updated: number | null }>('/notifications/read-all', {
       method: 'POST',
     }),
+  pushKey: () => request<{ public_key: string }>('/notifications/web-push/key'),
+  pushSubscribe: (body: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+    request<{ detail: string }>('/notifications/web-push/subscribe', { method: 'POST', body }),
+  pushUnsubscribe: (endpoint: string) =>
+    request<{ detail: string }>('/notifications/web-push/unsubscribe', { method: 'POST', body: { endpoint } }),
+  pushTest: () => request<{ sent: number }>('/notifications/web-push/test', { method: 'POST' }),
 };
 
 export const api = {

@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { Menu, PanelLeftClose, PanelLeftOpen, LogOut, Store as StoreIcon, Truck, X } from 'lucide-react';
 import { Wordmark, Mark } from '@/components/ui/Logo';
 import { NotificationBell } from './NotificationBell';
+import { DeviceAlertsBanner } from './DeviceAlerts';
 import { SignOutEverywhereDialog } from './SignOutEverywhereDialog';
 import { NAV, STORE_NAV } from './nav';
 import type { NavGroup } from './nav';
@@ -274,6 +275,8 @@ export function AppShell() {
           onClose={() => setSignOutAll(false)}
           onDone={() => navigate('/login', { replace: true })}
         />
+
+        {location.pathname !== '/notifications' && <DeviceAlertsBanner />}
 
         <main className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-[1500px] p-3 sm:p-4 lg:p-6">

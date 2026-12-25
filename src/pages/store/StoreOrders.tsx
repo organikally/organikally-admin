@@ -99,6 +99,7 @@ export function StoreOrdersPage() {
   const columns: Column<StoreOrderAdmin>[] = [
     {
       key: 'pick',
+      label: 'Select',
       header: (
         <input type="checkbox" aria-label="Select every order on this page" checked={pageAllSelected} onChange={togglePage} onClick={(e) => e.stopPropagation()} />
       ),

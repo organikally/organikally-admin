@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useToast } from '@/components/ui/Toast';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
@@ -17,7 +18,7 @@ import type { Notification } from '@/api/types';
 // Poll cadence for the unread count. Notifications are operational, not
 // real-time-critical; 60s is enough for a low-stock / overdue alert and costs
 // one small request per minute per open tab.
-const POLL_MS = 60_000;
+const POLL_MS = 30_000;
 const PREVIEW_LIMIT = 8;
 
 /**
@@ -42,6 +43,16 @@ export function NotificationBell() {
 
   const unread = q.data?.unread_count ?? 0;
   const items = q.data?.items ?? [];
+
+  // Something new while the portal is open: say so, not only the little number.
+  const toast = useToast();
+  const newest = items[0];
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!newest) return;
+    if (seen.current && seen.current !== newest.id && !newest.read) toast.success(newest.title);
+    seen.current = newest.id;
+  }, [newest, toast]);
 
   function refresh() {
     // Prefix invalidation: refreshes the bell AND the /notifications page.

@@ -94,7 +94,7 @@ export function GstRegister() {
 
           {d.by_rate.length > 0 && (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="stack-table w-full text-sm">
                 <thead>
                   <tr className="text-left text-xs text-ink-faint">
                     <th className="py-1 pr-3 font-medium">GST rate</th>
@@ -106,10 +106,10 @@ export function GstRegister() {
                 <tbody className="divide-y divide-line">
                   {d.by_rate.map((r) => (
                     <tr key={r.rate_bps}>
-                      <td className="py-1 pr-3 tnum">{r.rate_bps / 100}%</td>
-                      <td className="py-1 pr-3 text-right tnum">{formatPaise(r.taxable_paise)}</td>
-                      <td className="py-1 pr-3 text-right tnum">{formatPaise(r.tax_paise)}</td>
-                      <td className="py-1 text-right tnum">{formatPaise(r.total_paise)}</td>
+                      <td data-label="GST rate" className="py-1 pr-3 tnum">{r.rate_bps / 100}%</td>
+                      <td data-label="Taxable value" className="py-1 pr-3 text-right tnum">{formatPaise(r.taxable_paise)}</td>
+                      <td data-label="Tax" className="py-1 pr-3 text-right tnum">{formatPaise(r.tax_paise)}</td>
+                      <td data-label="Total" className="py-1 text-right tnum">{formatPaise(r.total_paise)}</td>
                     </tr>
                   ))}
                 </tbody>

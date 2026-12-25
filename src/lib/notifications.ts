@@ -104,6 +104,9 @@ const TYPE_LABELS: Record<string, string> = {
   'store.message_failed': 'Message failed',
   'store.privacy_request': 'Privacy request',
   'store.account_email_failed': 'Account email failed',
+  'store.order_waiting': 'Waiting to be packed',
+  'store.membership_new': 'Club member',
+  'store.membership_flagged': 'Club payment',
 };
 
 export function typeLabel(type: string): string {
@@ -165,6 +168,7 @@ function idOf(data: Record<string, unknown> | undefined, key: string): string | 
 const STORE_ORDERS: Capability[] = ['store_orders_manage'];
 const STORE_PRODUCTS: Capability[] = ['store_products_manage'];
 const STORE_PRIVACY: Capability[] = ['store_privacy_manage'];
+const STORE_MEMBERS: Capability[] = ['store_customers_view'];
 
 // A store alert carries ids at the top of `data` and a `target {kind, id}`; read
 // either, and never trust a path the server wrote. Ids are looked up, then put
@@ -236,6 +240,15 @@ function storeCandidates(n: Notification): NotificationTarget[] {
           caps: STORE_ORDERS,
         },
       ];
+    case 'store.membership_new':
+    case 'store.membership_flagged': {
+      const mid = storeTargetId(data, 'membership', 'membership_id');
+      return [
+        ...(mid ? [{ to: `/store/members/${seg(mid)}`, caps: STORE_MEMBERS }] : []),
+        { to: '/store/members', caps: STORE_MEMBERS },
+      ];
+    }
+    case 'store.order_waiting':
     case 'store.order_paid':
     case 'store.order_cancelled':
     case 'store.order_flagged':

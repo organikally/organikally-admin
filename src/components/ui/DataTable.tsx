@@ -9,6 +9,8 @@ export interface Column<T> {
   render: (row: T) => ReactNode;
   className?: string;
   align?: 'left' | 'right' | 'center';
+  /** Name shown beside the value on a phone, when the header is not plain text. */
+  label?: string;
 }
 
 export function DataTable<T>({
@@ -36,9 +38,22 @@ export function DataTable<T>({
   if (error) return <ErrorState message={error} onRetry={onRetry} />;
   if (rows.length === 0) return <EmptyState title={emptyTitle} hint={emptyHint} />;
 
+  // On a phone every row is a card: each value beside its column name, the first named
+  // column as the card's title. Nothing is left off and nothing scrolls sideways.
+  const labelOf = (c: Column<T>) => c.label ?? (typeof c.header === 'string' ? c.header : '');
+  const title = columns.find((c) => labelOf(c) !== '' && labelOf(c) !== 'Select');
+  // A header that is a control (select all) has no header row on a phone: show it above.
+  const controls = columns.filter((c) => c.label && typeof c.header !== 'string');
+
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse">
+    <div className="md:overflow-x-auto">
+      {controls.map((c) => (
+        <label key={c.key} className="flex items-center gap-3 border-b border-line px-3.5 py-2 text-sm md:hidden">
+          {c.header}
+          {c.label === 'Select' ? 'Select all on this page' : c.label}
+        </label>
+      ))}
+      <table className="stack-table w-full border-collapse">
         <thead className="sticky top-0 z-10">
           <tr className="border-b border-line bg-surface/95 backdrop-blur">
             {columns.map((c) => (
@@ -66,8 +81,10 @@ export function DataTable<T>({
               {columns.map((c) => (
                 <td
                   key={c.key}
+                  data-label={c === title ? '' : labelOf(c)}
                   className={clsx(
                     'td',
+                    c === title && 'stack-title',
                     c.align === 'right' && 'text-right tnum',
                     c.align === 'center' && 'text-center',
                     c.className,

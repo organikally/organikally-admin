@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { turnOffAlerts } from '@/lib/webpush';
 import type { ReactNode } from 'react';
 import { auth } from '@/api/client';
 import { getToken, setToken, setUnauthorizedHandler } from '@/api/http';
@@ -24,6 +25,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState<boolean>(!!getToken());
 
   const logout = useCallback(() => {
+    // This device stops getting the alerts of the person who just left.
+    void turnOffAlerts().catch(() => undefined);
     setToken(null);
     setUser(null);
     // best-effort server logout; ignore failures
@@ -33,6 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOutEverywhere = useCallback(async () => {
     // Only forget the session here once the server confirmed: a failed call leaves every login as it was.
     await auth.signOutEverywhere();
+    void turnOffAlerts().catch(() => undefined);
     setToken(null);
     setUser(null);
   }, []);

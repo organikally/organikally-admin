@@ -232,7 +232,7 @@ export function StoreReturnDetailPage() {
               <h3 className="font-display text-base leading-tight text-ink">Items</h3>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-sm">
+              <table className="stack-table w-full border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-line bg-surface/60">
                     <th className="th">Item</th>
@@ -248,12 +248,12 @@ export function StoreReturnDetailPage() {
                     const p = r.refund_preview?.find((x) => x.sku_id === l.sku_id);
                     return (
                       <tr key={l.sku_id}>
-                        <td className="td min-w-[10rem] break-words font-medium">{l.name}</td>
-                        <td className="td text-right tnum">{l.qty}</td>
-                        <td className="td text-right tnum">{l.refunded_qty}</td>
-                        <td className="td text-right tnum">{l.replaced_qty}</td>
-                        <td className="td text-right tnum font-semibold">{remainingQty(l)}</td>
-                        <td className="td text-right tnum">{p ? formatPaise(p.refund_if_all_remaining_paise) : '—'}</td>
+                        <td className="td stack-title min-w-[10rem] break-words font-medium" data-label="">{l.name}</td>
+                        <td data-label="Asked" className="td text-right tnum">{l.qty}</td>
+                        <td data-label="Refunded" className="td text-right tnum">{l.refunded_qty}</td>
+                        <td data-label="Replaced" className="td text-right tnum">{l.replaced_qty}</td>
+                        <td data-label="Left" className="td text-right tnum font-semibold">{remainingQty(l)}</td>
+                        <td data-label="Refund if all left" className="td text-right tnum">{p ? formatPaise(p.refund_if_all_remaining_paise) : '—'}</td>
                       </tr>
                     );
                   })}
@@ -778,7 +778,7 @@ function RefundDialog({
       ) : step === 'form' ? (
         <div className="space-y-4">
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
+            <table className="stack-table w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b border-line">
                   <th className="th">Item</th>
@@ -795,9 +795,9 @@ function RefundDialog({
                   const lineAmount = !p || n <= 0 ? 0 : n === p.remaining_qty ? p.refund_if_all_remaining_paise : n * p.refund_per_unit_paise;
                   return (
                     <tr key={l.sku_id}>
-                      <td className="td break-words">{l.name}</td>
-                      <td className="td text-right tnum">{left}</td>
-                      <td className="td text-right">
+                      <td className="td stack-title break-words" data-label="">{l.name}</td>
+                      <td data-label="Left" className="td text-right tnum">{left}</td>
+                      <td data-label="Refund units" className="td text-right">
                         <input
                           className="input ml-auto h-8 w-20 text-right tnum"
                           type="number"
@@ -811,7 +811,7 @@ function RefundDialog({
                           onChange={(e) => setQty((s) => ({ ...s, [l.sku_id]: e.target.value }))}
                         />
                       </td>
-                      <td className="td text-right tnum">{formatPaise(lineAmount)}</td>
+                      <td data-label="Amount" className="td text-right tnum">{formatPaise(lineAmount)}</td>
                     </tr>
                   );
                 })}
