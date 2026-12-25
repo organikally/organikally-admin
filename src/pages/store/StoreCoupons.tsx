@@ -32,6 +32,7 @@ interface CouponForm {
   usage_limit: string;
   usage_limit_per_customer: string;
   active: boolean;
+  members_only: boolean;
   description: string;
 }
 
@@ -50,6 +51,7 @@ const EMPTY: CouponForm = {
   usage_limit: '',
   usage_limit_per_customer: '',
   active: true,
+  members_only: false,
   description: '',
 };
 
@@ -73,6 +75,7 @@ function toForm(c: Coupon): CouponForm {
     usage_limit: c.usage_limit != null ? String(c.usage_limit) : '',
     usage_limit_per_customer: c.usage_limit_per_customer != null ? String(c.usage_limit_per_customer) : '',
     active: c.active,
+    members_only: !!c.members_only,
     description: c.description ?? '',
   };
 }
@@ -94,6 +97,7 @@ function toInput(f: CouponForm): CouponInput {
     usage_limit: f.usage_limit === '' ? null : Number(f.usage_limit),
     usage_limit_per_customer: f.usage_limit_per_customer === '' ? null : Number(f.usage_limit_per_customer),
     active: f.active,
+    members_only: f.members_only,
     description: f.description.trim() || null,
   };
 }
@@ -167,6 +171,7 @@ export function StoreCouponsPage() {
       render: (c) => (
         <div>
           <div className="font-medium tnum">{c.code}</div>
+          {c.members_only && <div className="text-xs font-medium text-ink-soft">Club members only</div>}
           {c.description && <div className="text-xs text-ink-faint">{c.description}</div>}
         </div>
       ),
@@ -349,6 +354,10 @@ export function StoreCouponsPage() {
           <label className="col-span-2 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={form.active} onChange={(e) => patch('active', e.target.checked)} />
             Active
+          </label>
+          <label className="col-span-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.members_only} onChange={(e) => patch('members_only', e.target.checked)} />
+            Organikaly Club members only
           </label>
         </div>
       </Modal>

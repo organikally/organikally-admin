@@ -1048,6 +1048,8 @@ export interface Coupon extends BaseDoc {
   usage_limit_per_customer?: number | null;
   used_count: number;
   active: boolean;
+  /** Organikaly Club offer. */
+  members_only?: boolean;
   description?: string | null;
 }
 
@@ -1069,6 +1071,7 @@ export interface CouponInput {
   usage_limit?: number | null;
   usage_limit_per_customer?: number | null;
   active?: boolean;
+  members_only?: boolean;
   description?: string | null;
 }
 
