@@ -72,7 +72,7 @@ export function StoreCustomerDetailPage() {
         title={c.name}
         description={c.email}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="ghost" onClick={() => navigate('/store/customers')}>
               <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
               All customers

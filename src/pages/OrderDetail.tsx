@@ -109,7 +109,7 @@ export function OrderDetailPage() {
         title={`Order ${o.code}`}
         description={`${o.outlet_name ?? ''} · booked ${dateTime(o.created_at)}`}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="ghost" onClick={() => navigate('/orders')}>
               All orders
             </Button>

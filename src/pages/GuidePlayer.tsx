@@ -253,7 +253,7 @@ export function GuidePlayerPage() {
         title={video.title}
         description={video.summary}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {source === 'public' && (
               <Pill tone="info">
                 <Truck className="h-3 w-3" strokeWidth={2} /> field guide

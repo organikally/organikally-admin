@@ -227,7 +227,7 @@ export function StoreProductEditorPage() {
             : 'Edit pricing, copy, SEO and imagery. Publishing or changing price triggers storefront revalidation.'
         }
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="ghost" onClick={() => navigate('/store/products')}>
               <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
               All products

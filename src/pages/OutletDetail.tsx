@@ -131,7 +131,7 @@ export function OutletDetailPage() {
         title={o.name}
         description={`${o.code} · ${o.profile?.shop_type ?? 'Outlet'}`}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="ghost" onClick={() => navigate(-1)}>
               Back
             </Button>
