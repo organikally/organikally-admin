@@ -77,7 +77,7 @@ export function LoginPage() {
             <Wordmark />
           </div>
           <h1 className="font-display text-2xl leading-tight text-ink">Sign in</h1>
-          <p className="mt-1 text-sm text-ink-faint">Use your Organikaly staff credentials.</p>
+          <p className="mt-1 text-sm text-ink-faint">Use your Organikally staff credentials.</p>
 
           <form onSubmit={onSubmit} className="mt-6 space-y-4">
             <Field label="Email" required>

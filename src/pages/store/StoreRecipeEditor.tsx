@@ -310,7 +310,7 @@ export function StoreRecipeEditorPage() {
                       <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                     </Button>
                   </div>
-                  <Field label="Items" hint="One ingredient per line, e.g. 2 tbsp Organikaly Yellow Mustard Oil">
+                  <Field label="Items" hint="One ingredient per line, e.g. 2 tbsp Organikally Yellow Mustard Oil">
                     <textarea
                       className="input h-28 py-2"
                       value={g.itemsText}
@@ -342,7 +342,7 @@ export function StoreRecipeEditorPage() {
           <Card>
             <CardHeader title="SEO" />
             <div className="space-y-3">
-              <Field label="SEO title" hint="Brand-free — the site appends · Organikaly">
+              <Field label="SEO title" hint="Brand-free — the site appends · Organikally">
                 <input className="input" value={draft.seo_title} onChange={(e) => patch('seo_title', e.target.value)} />
               </Field>
               <Field label="SEO description">

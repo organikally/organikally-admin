@@ -26,7 +26,7 @@ export function StoreDashboardPage() {
     queryFn: () => storeApi.analytics.summary({ from: from || undefined, to: to || undefined }),
   });
 
-  // Organikaly Club KPI row (MEMBERSHIP_CONTRACT §8). Rendered only when the
+  // Organikally Club KPI row (MEMBERSHIP_CONTRACT §8). Rendered only when the
   // analytics endpoint responds; failures stay silent so the dashboard is intact
   // even before the membership backend ships.
   const membership = useQuery({
@@ -117,7 +117,7 @@ export function StoreDashboardPage() {
 
           {membership.data && (
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <KpiCard label="Active members" value={num(membership.data.active_members)} sub="Organikaly Club" />
+              <KpiCard label="Active members" value={num(membership.data.active_members)} sub="Organikally Club" />
               <KpiCard
                 label="Membership revenue"
                 value={formatPaiseCompact(membership.data.membership_revenue_paise)}

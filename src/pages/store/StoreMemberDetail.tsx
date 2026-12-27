@@ -166,7 +166,7 @@ export function StoreMemberDetailPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Organikaly Club member"
+        eyebrow="Organikally Club member"
         title={m.customer?.name ?? 'Member'}
         description={m.customer?.email}
         actions={
@@ -236,7 +236,7 @@ export function StoreMemberDetailPage() {
           value={typeof m.days_remaining === 'number' ? num(Math.max(0, m.days_remaining)) : '—'}
           sub={m.expires_at ? `Expires ${dateShort(m.expires_at)}` : 'No expiry set'}
         />
-        <KpiCard label="Wallet" value={`${num(walletBalance)} coins`} tone="gold" sub="Organikaly Coins" />
+        <KpiCard label="Wallet" value={`${num(walletBalance)} coins`} tone="gold" sub="Organikally Coins" />
         <KpiCard
           label="Orders"
           value={num(orderStats.count)}

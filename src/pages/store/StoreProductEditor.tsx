@@ -384,7 +384,7 @@ export function StoreProductEditorPage() {
 
           {/* Club */}
           <Card>
-            <CardHeader title="Organikaly Club" subtitle="Keep this pack for members, for good or for a first few days." />
+            <CardHeader title="Organikally Club" subtitle="Keep this pack for members, for good or for a first few days." />
             <div className="grid grid-cols-2 gap-3">
               <label className="col-span-2 flex min-h-11 items-center gap-2 text-sm">
                 <input

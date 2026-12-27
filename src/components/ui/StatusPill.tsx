@@ -281,7 +281,7 @@ export function InvoiceStatePill({ status }: { status: string }) {
   return <Pill tone={INVOICE_TONE[status as InvoiceStatus] ?? 'neutral'}>{label}</Pill>;
 }
 
-// ---------- Organikaly Club membership pills (MEMBERSHIP_CONTRACT §1) ----------
+// ---------- Organikally Club membership pills (MEMBERSHIP_CONTRACT §1) ----------
 const MEMBERSHIP_TONE: Record<MembershipStatus, Tone> = {
   pending: 'warning',
   active: 'success',

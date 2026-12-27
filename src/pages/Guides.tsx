@@ -85,7 +85,7 @@ export function GuidesPage() {
       <PageHeader
         eyebrow="Learning"
         title="Guides"
-        description="Step-by-step walkthroughs of the Organikaly platform. Each track is sequenced — watch it start to finish and you know the surface."
+        description="Step-by-step walkthroughs of the Organikally platform. Each track is sequenced — watch it start to finish and you know the surface."
       />
 
       <Card pad={false} className="mb-4">

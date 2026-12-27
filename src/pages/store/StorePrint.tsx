@@ -119,7 +119,7 @@ export function PackingSlipPage() {
                   ))}
                 </tbody>
               </table>
-              <div className="mt-6 text-xs text-neutral-600">Thank you for choosing Organikaly.</div>
+              <div className="mt-6 text-xs text-neutral-600">Thank you for choosing Organikally.</div>
             </div>
           </PrintSheet>
         </>
@@ -243,7 +243,7 @@ export function LabelPage() {
                 <Barcode value={d.barcode_value} height={52} />
                 <div className="mt-0.5 text-center text-[10px] tabular-nums tracking-widest">{d.barcode_value}</div>
               </div>
-              <div className="text-[9px] text-neutral-600">From Organikaly</div>
+              <div className="text-[9px] text-neutral-600">From Organikally</div>
             </div>
           </PrintSheet>
         </>
