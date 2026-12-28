@@ -76,7 +76,7 @@ export function StoreMembersPage() {
     <div>
       <PageHeader
         title="Members"
-        description="Organikaly Club members: plan, status, expiry and coin-wallet balance. PII handled per DPDP 2023."
+        description="Organikally Club members: plan, status, expiry and coin-wallet balance. PII handled per DPDP 2023."
       />
 
       <Card pad={false}>
@@ -115,7 +115,7 @@ export function StoreMembersPage() {
           onRetry={() => query.refetch()}
           onRowClick={(m) => navigate(`/store/members/${m.id}`)}
           emptyTitle="No members"
-          emptyHint="No Organikaly Club members match this filter."
+          emptyHint="No Organikally Club members match this filter."
         />
         <div className="border-t border-line px-2">
           <Pagination page={page} pageSize={PAGE_SIZE} total={query.data?.total ?? 0} onPage={setPage} />

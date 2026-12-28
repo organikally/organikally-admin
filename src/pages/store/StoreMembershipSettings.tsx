@@ -11,7 +11,7 @@ import type { MembershipPlanAdmin, MembershipPlanInput } from '@/api/types';
 const DEFAULT_BENEFITS = [
   'Free delivery on every order',
   'Up to 12% member savings, every day',
-  'Earn Organikaly Coins 2x faster',
+  'Earn Organikally Coins 2x faster',
   'Redeem coins at full value',
   'Early access to launches and sales',
   'Member-only pack sizes',
@@ -20,7 +20,7 @@ const DEFAULT_BENEFITS = [
 
 const DEFAULT_PLAN: MembershipPlanAdmin = {
   id: '',
-  name: 'Organikaly Club',
+  name: 'Organikally Club',
   slug: 'organikaly-club',
   price_paise: 120000,
   price: 1200,
@@ -96,7 +96,7 @@ export function StoreMembershipSettingsPage() {
     <div>
       <PageHeader
         title="Membership"
-        description="Configure the Organikaly Club plan: price, duration, member benefits and coin economics. Changes are audited."
+        description="Configure the Organikally Club plan: price, duration, member benefits and coin economics. Changes are audited."
         actions={
           <Button disabled={save.isPending} onClick={() => save.mutate(draft)}>
             Save changes

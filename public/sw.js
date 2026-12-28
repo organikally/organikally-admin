@@ -11,7 +11,7 @@ self.addEventListener('push', (event) => {
     data = {};
   }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Organikaly', {
+    self.registration.showNotification(data.title || 'Organikally', {
       body: data.body || '',
       icon: '/icon-192.png',
       badge: '/badge-96.png',

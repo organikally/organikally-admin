@@ -8,7 +8,7 @@ import { Button, Card, CardHeader, Field } from '@/components/ui/primitives';
 import { ConfirmDialog, Notice } from '@/components/store/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
 import { errorMessage } from '@/lib/errors';
-import { PARCEL_STEPS, PARCEL_REASONS, addressProblem, needsReason } from '@/lib/parcel';
+import { PARCEL_STEPS, PARCEL_REASONS, addressProblem, deliveredEarly, needsReason } from '@/lib/parcel';
 import type { Address, ParcelEvent, StoreOrderAdmin } from '@/api/types';
 
 type Open = null | { kind: 'step'; event: ParcelEvent } | { kind: 'again' } | { kind: 'address' } | { kind: 'complaint' };
@@ -117,6 +117,7 @@ function StepDialog({ order, event, onClose, onChanged, onReload }: DialogProps 
     onError: () => onReload(),
   });
   const missing = needsReason(event) && !reason;
+  const early = event === 'delivered' ? deliveredEarly(order.shipment.shipped_at) : null;
   return (
     <Modal
       open
@@ -137,6 +138,7 @@ function StepDialog({ order, event, onClose, onChanged, onReload }: DialogProps 
     >
       <div className="space-y-3">
         <Notice tone="info">{step.effect}</Notice>
+        {early && <Notice tone="warning">{early}</Notice>}
         {needsReason(event) && (
           <Field label="Reason" required hint="The customer is told this.">
             <select className="input" value={reason} onChange={(e) => setReason(e.target.value)}>

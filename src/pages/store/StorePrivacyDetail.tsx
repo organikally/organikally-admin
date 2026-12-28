@@ -153,7 +153,7 @@ export function StorePrivacyDetailPage() {
                     <Notice tone="warning">{num(p.coins_that_will_be_lost)} coins in their wallet will stay unused after erasing.</Notice>
                   )}
                   {p.active_membership && (
-                    <Notice tone="warning">They have an active Organikaly Club membership. Check whether it needs a refund first.</Notice>
+                    <Notice tone="warning">They have an active Organikally Club membership. Check whether it needs a refund first.</Notice>
                   )}
                 </div>
               )}

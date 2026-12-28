@@ -1,6 +1,6 @@
-# Organikaly Admin Portal
+# Organikally Admin Portal
 
-Desktop-first web console for Organikaly's door-to-door field-sales platform. Managers, finance,
+Desktop-first web console for Organikally's door-to-door field-sales platform. Managers, finance,
 warehouse and admin staff use it to run coverage, sales, receivables, inventory and the pre-sales
 order lifecycle. Role- and territory-scoped (RBAC).
 
@@ -11,7 +11,7 @@ design tokens are reproduced locally in `tailwind.config.js`.
 ## Stack
 
 - Vite + React 18 + TypeScript
-- Tailwind CSS (Organikaly brand tokens)
+- Tailwind CSS (Organikally brand tokens)
 - TanStack Query (server state) + React Router
 - Recharts (analytics)
 - Leaflet + supercluster (real tiled map: Outlets, Live Ops, Outlet detail)

@@ -357,7 +357,7 @@ export function StoreCouponsPage() {
           </label>
           <label className="col-span-2 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={form.members_only} onChange={(e) => patch('members_only', e.target.checked)} />
-            Organikaly Club members only
+            Organikally Club members only
           </label>
         </div>
       </Modal>

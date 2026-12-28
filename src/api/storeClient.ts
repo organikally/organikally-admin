@@ -568,7 +568,7 @@ export const storeStaff = (q?: { q?: string }) =>
   request<{ items: StoreStaffOption[] }>(`${P}/staff`, { query: q });
 
 // ============================================================================
-// Organikaly Club — Membership, Coins Wallet & Push (MEMBERSHIP_CONTRACT §8)
+// Organikally Club — Membership, Coins Wallet & Push (MEMBERSHIP_CONTRACT §8)
 // Mounted under /admin/store/**; each op reuses an existing store cap (no new
 // capability). Mutations carry an Idempotency-Key exactly like the other store
 // clients; list envelopes use the shared Paginated<T> shape.

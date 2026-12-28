@@ -1,7 +1,7 @@
 {
-  "name": "Organikaly Admin",
-  "short_name": "Organikaly",
-  "description": "Orders, stock and field sales for Organikaly staff.",
+  "name": "Organikally Admin",
+  "short_name": "Organikally",
+  "description": "Orders, stock and field sales for Organikally staff.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

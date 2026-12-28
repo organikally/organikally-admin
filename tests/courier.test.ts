@@ -5,6 +5,7 @@ import {
   parcelStateLabel,
   parcelStateTone,
   plainCourierError,
+  trackingProblem,
   providerReadiness,
   shipmentNeedsLook,
   shipmentWhy,
@@ -181,4 +182,12 @@ test('a parcel that is back with us is told apart from one still coming back', (
   assert.equal(parcelStateLabel('rto'), 'Coming back to us');
   assert.equal(shipmentNeedsLook(calm), true);
   assert.equal(shipmentWhy(calm, 48), 'Back with us: restock or refund');
+});
+
+test('a tracking number nobody could use is caught before the customer gets it', () => {
+  assert.match(trackingProblem('DTDC', '221') ?? '', /too short/);
+  assert.match(trackingProblem('DTDC', '') ?? '', /DTDC/);
+  assert.equal(trackingProblem('DTDC', 'D12345678'), null);
+  assert.equal(trackingProblem('Our own delivery', ''), null);
+  assert.equal(trackingProblem('Other', ''), null);
 });

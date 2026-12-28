@@ -13,7 +13,7 @@ const HELP: Record<AlertState, string> = {
   on: 'New orders and other alerts reach this device, even with the portal closed.',
   off: 'Get a notification here when an order comes in, even with the portal closed.',
   blocked: 'Notifications are blocked for this site. Allow them in your browser or phone settings, then reload.',
-  'needs-install': 'On an iPhone: tap Share, then "Add to Home Screen". Open Organikaly from that icon and turn alerts on.',
+  'needs-install': 'On an iPhone: tap Share, then "Add to Home Screen". Open Organikally from that icon and turn alerts on.',
   unsupported: 'This browser cannot show notifications. Use Chrome on Android, or add the portal to your iPhone Home Screen.',
 };
 

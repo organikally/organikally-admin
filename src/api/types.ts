@@ -734,7 +734,7 @@ export type RecipeDifficulty = 'Easy' | 'Medium' | 'Involved';
 
 export interface RecipeIngredientGroup {
   heading: string | null; // e.g. "For the tadka" — null = single ungrouped list
-  items: string[]; // display lines, e.g. "2 tbsp Organikaly Yellow Mustard Oil"
+  items: string[]; // display lines, e.g. "2 tbsp Organikally Yellow Mustard Oil"
 }
 
 export interface RecipeAdmin extends BaseDoc {
@@ -759,7 +759,7 @@ export interface RecipeAdmin extends BaseDoc {
   status: RecipeStatus;
   featured: boolean;
   sort_order: number;
-  seo_title?: string | null; // brand-free — the site appends "· Organikaly"
+  seo_title?: string | null; // brand-free — the site appends "· Organikally"
   seo_description?: string | null;
 }
 
@@ -1057,7 +1057,7 @@ export interface Coupon extends BaseDoc {
   usage_limit_per_customer?: number | null;
   used_count: number;
   active: boolean;
-  /** Organikaly Club offer. */
+  /** Organikally Club offer. */
   members_only?: boolean;
   description?: string | null;
 }
@@ -1252,7 +1252,7 @@ export interface StoreAnalyticsSummary {
 }
 
 // ============================================================================
-// Organikaly Club — Membership, Coins Wallet & Push (MEMBERSHIP_CONTRACT §1, §8)
+// Organikally Club — Membership, Coins Wallet & Push (MEMBERSHIP_CONTRACT §1, §8)
 // Admin DTOs mirrored from §8. All money is integer paise (`*_paise` canonical),
 // with a bare INR companion (`price`, `membership_revenue`, …) for display only.
 // Coins are whole integers.

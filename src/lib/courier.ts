@@ -10,6 +10,30 @@ import type {
 
 export const COURIER_NAMES: CourierName[] = ['manual', 'shiprocket', 'delhivery'];
 
+export const OWN_DELIVERY = 'Our own delivery';
+export const OTHER_COURIER = 'Other';
+/** Who can carry a parcel shipped by hand. The name is shown to the customer as it is here. */
+export const HAND_COURIERS = [
+  OWN_DELIVERY,
+  'Delhivery',
+  'Blue Dart',
+  'DTDC',
+  'Xpressbees',
+  'Ekart',
+  'Shadowfax',
+  'India Post',
+  OTHER_COURIER,
+];
+
+/** Why a tracking number cannot be sent to the customer, or null. The server has the same rule. */
+export function trackingProblem(courier: string, awb: string): string | null {
+  const value = awb.trim();
+  if (courier === OWN_DELIVERY) return null;
+  if (!value) return courier === OTHER_COURIER ? null : `Enter the tracking number from ${courier}.`;
+  if (value.length < 5 || !/\d/.test(value)) return "That looks too short. Copy it from the courier's receipt.";
+  return null;
+}
+
 const PROVIDER_LABEL: Record<string, string> = {
   manual: 'By hand (type the courier and AWB)',
   shiprocket: 'Shiprocket',

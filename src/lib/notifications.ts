@@ -105,6 +105,7 @@ const TYPE_LABELS: Record<string, string> = {
   'store.privacy_request': 'Privacy request',
   'store.account_email_failed': 'Account email failed',
   'store.order_waiting': 'Waiting to be packed',
+  'store.webhook_refused': 'Payment messages refused',
   'store.membership_new': 'Club member',
   'store.membership_flagged': 'Club payment',
 };
@@ -126,6 +127,7 @@ export function isUrgent(type: string): boolean {
     type === 'store.refund_failed' ||
     type === 'store.return_refund_failed' ||
     type === 'store.dispute' ||
+    type === 'store.webhook_refused' ||
     type === 'store.order_flagged' ||
     type === 'store.account_email_failed'
   );
@@ -169,6 +171,7 @@ const STORE_ORDERS: Capability[] = ['store_orders_manage'];
 const STORE_PRODUCTS: Capability[] = ['store_products_manage'];
 const STORE_PRIVACY: Capability[] = ['store_privacy_manage'];
 const STORE_MEMBERS: Capability[] = ['store_customers_view'];
+const STORE_SETTINGS: Capability[] = ['store_settings_manage'];
 
 // A store alert carries ids at the top of `data` and a `target {kind, id}`; read
 // either, and never trust a path the server wrote. Ids are looked up, then put
@@ -221,6 +224,8 @@ function storeCandidates(n: Notification): NotificationTarget[] {
         ...(productId ? [{ to: `/store/products/${seg(productId)}`, caps: STORE_PRODUCTS }] : []),
         { to: '/store/stock-alerts', caps: STORE_PRODUCTS },
       ];
+    case 'store.webhook_refused':
+      return [{ to: '/store/setup', caps: STORE_SETTINGS }];
     case 'store.invoice_blocked':
       return [{ to: '/store/invoices', caps: STORE_ORDERS }];
     case 'store.privacy_request': {

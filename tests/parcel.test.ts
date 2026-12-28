@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PARCEL_STEPS, addressProblem, complaintFlag, needsReason } from '../src/lib/parcel.ts';
+import { PARCEL_STEPS, addressProblem, complaintFlag, deliveredEarly, needsReason } from '../src/lib/parcel.ts';
 import { availableStoreActions } from '../src/lib/storeOrderLifecycle.ts';
 
 test('only a failed delivery or a return asks for a reason', () => {
@@ -28,4 +28,12 @@ test('complaint clocks', () => {
   assert.equal(complaintFlag({}), null);
   assert.equal(complaintFlag({ reply_overdue: true }), 'No reply for 48 hours');
   assert.equal(complaintFlag({ reply_overdue: true, resolve_overdue: true }), 'Over a month old');
+});
+
+test('delivered seconds after shipping asks for a second look', () => {
+  const now = Date.parse('2026-12-29T10:00:00Z');
+  assert.match(deliveredEarly('2026-12-29T09:59:48Z', now) ?? '', /less than a minute/);
+  assert.match(deliveredEarly('2026-12-29T09:30:00Z', now) ?? '', /30 minutes/);
+  assert.equal(deliveredEarly('2026-12-28T10:00:00Z', now), null);
+  assert.equal(deliveredEarly(null, now), null);
 });
