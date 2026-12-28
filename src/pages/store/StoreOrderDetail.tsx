@@ -53,10 +53,13 @@ import {
   ResumeRefundDialog,
   ShipDialog,
 } from '@/components/store/OrderDialogs';
+import { orderFinished } from '@/lib/storeOrderLifecycle';
 import { dateTime, formatPaise } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { refundableBalance } from '@/lib/money';
+import { EVERY } from '@/lib/live';
 import { useActionRunner } from '@/lib/useActionRunner';
+import { RecordHistory } from '@/components/audit/RecordHistory';
 import { createKeyHolder, failureOf, shouldKeepKey } from '@/lib/idempotency';
 import {
   STORE_ORDER_FLOW,
@@ -103,7 +106,7 @@ export function StoreOrderDetailPage() {
     queryFn: () => storeApi.orders.get(id),
     // Webhooks and other staff change this order while the page is open.
     refetchOnWindowFocus: true,
-    refetchInterval: 30_000,
+    refetchInterval: (q) => (orderFinished(q.state.data) ? EVERY.finished : EVERY.orders),
     staleTime: 0,
   });
   const docs = useQuery({
@@ -495,6 +498,8 @@ export function StoreOrderDetailPage() {
             <CardHeader title="Timeline" subtitle="Status changes, courier scans and refunds, newest first." />
             <Timeline items={timeline} empty="No history yet." />
           </Card>
+
+          <RecordHistory id={o.id} version={`${o.status}-${o.payment_status}-${timeline.length}`} />
 
           {((o.refund_events?.length ?? 0) > 0 || (o.stray_refunds?.length ?? 0) > 0) && (
             <Card pad={false}>

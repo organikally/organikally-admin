@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
+import { ScreenBoundary } from '@/components/layout/ScreenBoundary';
 import { RequireAuth, RequireCap } from '@/components/layout/Guards';
 import { LoadingState } from '@/components/ui/primitives';
 import { LoginPage } from '@/pages/Login';
@@ -93,13 +94,22 @@ export default function App() {
         <Route
           path="*"
           element={
-            <Suspense fallback={<LoadingState />}>
-              <AuthedRoutes />
-            </Suspense>
+            <Screen />
           }
         />
       </Route>
     </Routes>
+  );
+}
+
+function Screen() {
+  const { pathname } = useLocation();
+  return (
+    <ScreenBoundary screen={pathname}>
+      <Suspense fallback={<LoadingState />}>
+        <AuthedRoutes />
+      </Suspense>
+    </ScreenBoundary>
   );
 }
 

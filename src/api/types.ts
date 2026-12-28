@@ -427,12 +427,21 @@ export interface AuditLogQuery {
   source?: string;
   method?: string;
   outcome?: AuditOutcome;
+  /** Staff, customers, or what the system did by itself. */
+  actor_type?: 'staff' | 'customer' | 'system';
   q?: string;
   date_from?: string;
   date_to?: string;
   page?: number;
   page_size?: number;
   [k: string]: string | number | boolean | undefined;
+}
+
+/** One line of a record's own history (GET /audit-logs/record/{id}). */
+export interface HistoryEntry
+  extends Pick<AuditLog, 'action' | 'outcome' | 'actor_name' | 'actor_email' | 'actor_role' | 'before' | 'after'> {
+  id: string;
+  at: string;
 }
 
 export interface Notification extends BaseDoc {

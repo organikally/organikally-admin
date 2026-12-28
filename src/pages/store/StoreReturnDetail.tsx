@@ -12,6 +12,7 @@ import { ConfirmDialog, Facts, Notice } from '@/components/store/ConfirmDialog';
 import { ReturnPhotos } from '@/components/store/ReturnPhotos';
 import { Timeline } from '@/components/store/Timeline';
 import { dateTime, formatPaise } from '@/lib/format';
+import { RecordHistory } from '@/components/audit/RecordHistory';
 import { errorMessage } from '@/lib/errors';
 import { refundableBalance } from '@/lib/money';
 import { useActionRunner } from '@/lib/useActionRunner';
@@ -340,6 +341,8 @@ export function StoreReturnDetailPage() {
               }))}
             />
           </Card>
+
+          <RecordHistory id={r.id} version={`${r.status}-${r.history?.length ?? 0}`} />
         </div>
       </div>
 

@@ -89,12 +89,12 @@ export function InventoryPage() {
   // SKU list + this warehouse's existing rows drive the "no row yet" picker.
   const skuQuery = useQuery({
     queryKey: ['skus', 'stockable'],
-    queryFn: () => skus.list({ active: true, page_size: 500 }),
+    queryFn: () => skus.list({ active: true, page_size: 200 }),
     enabled: stockOpen,
   });
   const existingQuery = useQuery({
     queryKey: ['inventory', 'existing', stockWarehouse],
-    queryFn: () => inventory.list({ warehouse_id: stockWarehouse, page_size: 500 }),
+    queryFn: () => inventory.list({ warehouse_id: stockWarehouse, page_size: 200 }),
     enabled: stockOpen && !!stockWarehouse,
   });
 

@@ -9,12 +9,15 @@ import { ConfirmDialog, Notice } from '@/components/store/ConfirmDialog';
 import { useDownload } from '@/lib/useDownload';
 import { hasFailedRefund, unconfirmedRefund } from '@/lib/storeOrderLifecycle';
 import { dateRangeError } from '@/lib/dates';
+import { BulkBar, pickColumn } from '@/components/ui/Bulk';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
 import { FilterBar, SearchInput, Select } from '@/components/ui/Filters';
 import { Pill, PaymentStatusPill, StoreOrderStatusPill } from '@/components/ui/StatusPill';
 import { dateShort, formatPaise } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import { EVERY } from '@/lib/live';
+import { useSelection } from '@/lib/useSelection';
 import { useDebounced } from '@/lib/useDebounced';
 import type { PaymentStatus, StoreOrderAdmin, StoreOrderStatus } from '@/api/types';
 
@@ -53,7 +56,7 @@ export function StoreOrdersPage() {
   const [to, setTo] = useState('');
   const [reconOnly, setReconOnly] = useState(params.get('needs_reconciliation') === '1');
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const selection = useSelection();
   const [exporting, setExporting] = useState(false);
   const dl = useDownload();
   const debouncedQ = useDebounced(q, 300);
@@ -75,44 +78,12 @@ export function StoreOrdersPage() {
     // An inverted range is a typing slip: do not ask the server for it.
     enabled: !rangeError,
     placeholderData: (prev) => prev,
+    refetchInterval: EVERY.orders,
   });
 
   const rows = query.data?.items ?? [];
-  const pageAllSelected = rows.length > 0 && rows.every((o) => selected.has(o.id));
-  function toggle(id: string) {
-    setSelected((s) => {
-      const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
-  }
-  function togglePage() {
-    setSelected((s) => {
-      const n = new Set(s);
-      if (pageAllSelected) rows.forEach((o) => n.delete(o.id));
-      else rows.forEach((o) => n.add(o.id));
-      return n;
-    });
-  }
-
   const columns: Column<StoreOrderAdmin>[] = [
-    {
-      key: 'pick',
-      label: 'Select',
-      header: (
-        <input type="checkbox" aria-label="Select every order on this page" checked={pageAllSelected} onChange={togglePage} onClick={(e) => e.stopPropagation()} />
-      ),
-      render: (o) => (
-        <input
-          type="checkbox"
-          aria-label={`Select order ${o.code}`}
-          checked={selected.has(o.id)}
-          onChange={() => toggle(o.id)}
-          onClick={(e) => e.stopPropagation()}
-        />
-      ),
-    },
+    pickColumn(selection, rows, (o) => o.code),
     {
       key: 'code',
       header: 'Order',
@@ -186,24 +157,45 @@ export function StoreOrdersPage() {
               Pick list: all paid
             </Button>
             <Button
-              disabled={selected.size === 0 || selected.size > PICK_LIMIT}
-              onClick={() => navigate(`/store/orders/pick-list?ids=${[...selected].join(',')}`)}
+              disabled={selection.size === 0 || selection.size > PICK_LIMIT}
+              onClick={() => navigate(`/store/orders/pick-list?ids=${selection.ids.join(',')}`)}
             >
               <ListChecks className="h-4 w-4" strokeWidth={1.5} />
-              Print pick list{selected.size > 0 ? ` (${selected.size})` : ''}
+              Print pick list{selection.size > 0 ? ` (${selection.size})` : ''}
             </Button>
           </>
         }
       />
-      {selected.size > PICK_LIMIT && (
+      {selection.size > PICK_LIMIT && (
         <Notice tone="warning" className="mb-3">A pick list covers at most {PICK_LIMIT} orders. Untick some.</Notice>
       )}
-      {selected.size > 0 && (
-        <p className="mb-2 text-xs text-ink-muted">
-          {selected.size} order{selected.size === 1 ? '' : 's'} chosen.{' '}
-          <button className="underline" onClick={() => setSelected(new Set())}>Clear</button>
-        </p>
-      )}
+      <BulkBar
+        selection={selection}
+        noun="order"
+        refresh={[['store', 'orders'], ['store', 'attention']]}
+        actions={[
+          {
+            label: 'Mark packed',
+            call: (ids) => storeApi.orders.bulk('pack', ids),
+            explain: (
+              <p>
+                Each paid order is marked packed and gets its GST invoice, the same as pressing Pack on it. Orders that are
+                not ready are left alone and listed here.
+              </p>
+            ),
+          },
+          {
+            label: 'Mark delivered',
+            call: (ids) => storeApi.orders.bulk('deliver', ids),
+            explain: (
+              <p>
+                Each shipped order is marked delivered and its customer gets the usual delivery message. This cannot be taken
+                back.
+              </p>
+            ),
+          },
+        ]}
+      />
 
       <Card pad={false}>
         <div className="p-3">

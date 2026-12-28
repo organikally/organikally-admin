@@ -5,6 +5,7 @@ import { Plus, Star, Sparkles } from 'lucide-react';
 import { storeApi } from '@/api/storeClient';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button, Card } from '@/components/ui/primitives';
+import { BulkBar, pickColumn } from '@/components/ui/Bulk';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
 import { FilterBar, SearchInput, Select } from '@/components/ui/Filters';
@@ -12,6 +13,7 @@ import { Pill, StoreProductStatusPill } from '@/components/ui/StatusPill';
 import { formatPaise, num } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { useDebounced } from '@/lib/useDebounced';
+import { useSelection } from '@/lib/useSelection';
 import type { StoreProductAdmin, StoreProductStatus } from '@/api/types';
 
 const PAGE_SIZE = 20;
@@ -36,7 +38,10 @@ export function StoreProductsPage() {
       }),
   });
 
+  const rows = query.data?.items ?? [];
+  const selection = useSelection();
   const columns: Column<StoreProductAdmin>[] = [
+    pickColumn(selection, rows, (p) => p.name),
     {
       key: 'name',
       header: 'Product',
@@ -134,6 +139,24 @@ export function StoreProductsPage() {
         }
       />
 
+      <BulkBar
+        selection={selection}
+        noun="product"
+        refresh={[['store', 'products']]}
+        actions={[
+          {
+            label: 'Publish',
+            call: (ids) => storeApi.products.bulk('publish', ids),
+            explain: <p>They appear in the shop and can be bought. Check their prices first.</p>,
+          },
+          {
+            label: 'Unpublish',
+            call: (ids) => storeApi.products.bulk('unpublish', ids),
+            explain: <p>They leave the shop and become drafts again. Orders already placed are not affected.</p>,
+          },
+        ]}
+      />
+
       <Card pad={false}>
         <div className="p-3">
           <FilterBar>
@@ -161,7 +184,7 @@ export function StoreProductsPage() {
         </div>
         <DataTable
           columns={columns}
-          rows={query.data?.items ?? []}
+          rows={rows}
           rowKey={(p) => p.id}
           loading={query.isLoading}
           error={query.isError ? errorMessage(query.error) : null}

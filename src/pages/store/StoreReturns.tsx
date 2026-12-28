@@ -10,6 +10,7 @@ import { FilterBar, SearchInput, Select } from '@/components/ui/Filters';
 import { ReturnKindPill, ReturnStatusPill } from '@/components/ui/StatusPill';
 import { dateShort, fromNow } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import { EVERY } from '@/lib/live';
 import { useDebounced } from '@/lib/useDebounced';
 import { RETURN_STATUSES, reasonLabel, RETURN_REASON_LABEL } from '@/lib/storeReturns';
 import { useState } from 'react';
@@ -55,6 +56,7 @@ export function StoreReturnsPage() {
         page_size: PAGE_SIZE,
       }),
     placeholderData: (prev) => prev,
+    refetchInterval: EVERY.desk,
   });
 
   const columns: Column<StoreReturnAdmin>[] = [

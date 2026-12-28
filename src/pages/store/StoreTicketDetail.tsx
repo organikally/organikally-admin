@@ -9,9 +9,11 @@ import { Button, Card, CardHeader, ErrorState, Field, LoadingState, Spinner } fr
 import { TicketStatusPill } from '@/components/ui/StatusPill';
 import { ConfirmDialog, Notice } from '@/components/store/ConfirmDialog';
 import { dateTime, fromNow } from '@/lib/format';
+import { RecordHistory } from '@/components/audit/RecordHistory';
 import { errorMessage } from '@/lib/errors';
 import { useActionRunner } from '@/lib/useActionRunner';
 import { HttpError } from '@/api/httpError';
+import { EVERY } from '@/lib/live';
 import { useDraft } from '@/lib/useDraft';
 import {
   MAX_REPLY_CHARS,
@@ -38,7 +40,7 @@ export function StoreTicketDetailPage() {
     queryFn: () => storeApi.tickets.get(id),
     refetchOnWindowFocus: true,
     // A customer may reply while this is open.
-    refetchInterval: 45_000,
+    refetchInterval: (q) => (q.state.data?.status === 'closed' ? EVERY.finished : EVERY.orders),
     staleTime: 0,
   });
   const runner = useActionRunner(() => void ticket.refetch());
@@ -376,6 +378,8 @@ export function StoreTicketDetailPage() {
               </div>
             )}
           </Card>
+
+          <RecordHistory id={t.id} version={`${t.status}-${t.assigned_to ?? ''}`} />
         </div>
       </div>
 

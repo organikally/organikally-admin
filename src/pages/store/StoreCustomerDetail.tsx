@@ -9,6 +9,7 @@ import { DataTable } from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
 import { Pill, CustomerStatusPill, PaymentStatusPill, StoreOrderStatusPill } from '@/components/ui/StatusPill';
 import { formatPaise, num, dateShort, dateTime } from '@/lib/format';
+import { RecordHistory } from '@/components/audit/RecordHistory';
 import { errorMessage } from '@/lib/errors';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/auth/AuthContext';
@@ -147,6 +148,10 @@ export function StoreCustomerDetailPage() {
             </div>
           )}
         </Card>
+      </div>
+
+      <div className="mt-4">
+        <RecordHistory id={c.id} version={`${c.status}-${c.addresses?.length ?? 0}`} />
       </div>
 
       <Card className="mt-4" pad={false}>

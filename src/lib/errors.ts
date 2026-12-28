@@ -208,6 +208,11 @@ export function isUnknownOutcome(e: unknown): boolean {
   return e instanceof HttpError && (e.status === 0 || e.status >= 500);
 }
 
+/** The server understood and said no. A timeout or a crash is not a no. */
+export function isRefused(e: unknown): boolean {
+  return e instanceof HttpError && [400, 401, 403, 404].includes(e.status);
+}
+
 export function isUnauthorized(e: unknown): boolean {
   return e instanceof HttpError && e.status === 401;
 }

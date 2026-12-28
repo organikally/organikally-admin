@@ -13,6 +13,11 @@ export const STORE_ORDER_FLOW: StoreOrderStatus[] = [
   'delivered',
 ];
 
+/** Nothing more is expected to happen by itself: no parcel moving, no money moving. */
+export function orderFinished(o?: { status: StoreOrderStatus; refund_pending_paise?: number; dispute_open?: boolean }): boolean {
+  return !!o && ['delivered', 'cancelled', 'refunded'].includes(o.status) && !o.refund_pending_paise && !o.dispute_open;
+}
+
 export const STORE_TERMINAL: StoreOrderStatus[] = [
   'delivered',
   'cancelled',

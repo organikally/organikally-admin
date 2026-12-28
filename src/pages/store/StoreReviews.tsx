@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { storeApi } from '@/api/storeClient';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button, Card } from '@/components/ui/primitives';
+import { BulkBar, pickColumn } from '@/components/ui/Bulk';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
 import { FilterBar, SearchInput, Select } from '@/components/ui/Filters';
@@ -11,6 +12,7 @@ import { dateShort } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { useToast } from '@/components/ui/Toast';
 import { useDebounced } from '@/lib/useDebounced';
+import { useSelection } from '@/lib/useSelection';
 import type { ReviewStatus, StoreReviewAdmin } from '@/api/types';
 
 const PAGE_SIZE = 20;
@@ -76,7 +78,10 @@ export function StoreReviewsPage() {
     remove.mutate(review);
   }
 
+  const rows = query.data?.items ?? [];
+  const selection = useSelection();
   const columns: Column<StoreReviewAdmin>[] = [
+    pickColumn(selection, rows, (r) => `${r.customer_name} on ${r.product_name}`),
     {
       key: 'product',
       header: 'Product',
@@ -154,6 +159,19 @@ export function StoreReviewsPage() {
         description="Moderate customer reviews before they appear on the storefront"
       />
 
+      <BulkBar
+        selection={selection}
+        noun="review"
+        refresh={[['store', 'reviews'], ['store', 'attention']]}
+        actions={[
+          {
+            label: 'Approve',
+            call: storeApi.reviews.approveMany,
+            explain: <p>They appear on their product pages. Read each one first.</p>,
+          },
+        ]}
+      />
+
       <Card pad={false}>
         <div className="p-3">
           <FilterBar>
@@ -172,7 +190,7 @@ export function StoreReviewsPage() {
         </div>
         <DataTable
           columns={columns}
-          rows={query.data?.items ?? []}
+          rows={rows}
           rowKey={(r) => r.id}
           loading={query.isLoading}
           error={query.isError ? errorMessage(query.error) : null}

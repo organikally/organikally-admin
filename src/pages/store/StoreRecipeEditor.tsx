@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
@@ -8,6 +7,7 @@ import { Button, Card, CardHeader, ErrorState, Field, LoadingState, Spinner } fr
 import { MediaField } from '@/components/ui/MediaField';
 import { Pill } from '@/components/ui/StatusPill';
 import { errorMessage } from '@/lib/errors';
+import { useFormDraft } from '@/lib/useFormDraft';
 import { useToast } from '@/components/ui/Toast';
 import type { RecipeAdmin, RecipeInput } from '@/api/types';
 
@@ -150,17 +150,13 @@ export function StoreRecipeEditorPage() {
   const qc = useQueryClient();
   const toast = useToast();
 
-  const [draft, setDraft] = useState<RecipeDraft>(EMPTY);
-
   const recipe = useQuery({
     queryKey: ['store', 'recipe', id],
     queryFn: () => storeApi.recipes.get(id),
     enabled: !isNew,
   });
 
-  useEffect(() => {
-    if (recipe.data) setDraft(toDraft(recipe.data));
-  }, [recipe.data]);
+  const [draft, setDraft, saved] = useFormDraft(id, recipe.data, toDraft, EMPTY);
 
   function patch<K extends keyof RecipeDraft>(key: K, value: RecipeDraft[K]) {
     setDraft((d) => ({ ...d, [key]: value }));
@@ -183,6 +179,7 @@ export function StoreRecipeEditorPage() {
       isNew ? storeApi.recipes.create(toInput(draft)) : storeApi.recipes.update(id, toInput(draft)),
     onSuccess: (r) => {
       toast.success(isNew ? 'Recipe created' : 'Recipe saved');
+      saved();
       invalidate();
       if (isNew) navigate(`/store/recipes/${r.id}`, { replace: true });
     },

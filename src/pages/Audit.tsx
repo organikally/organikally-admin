@@ -28,14 +28,30 @@ const PAGE_SIZE = 25;
 const SEED_ENTITIES = [
   'outlet', 'order', 'payment', 'sku', 'inventory', 'user',
   'territory', 'route', 'config', 'warehouse', 'visit',
+  'store_order', 'store_return', 'support_ticket', 'store_product', 'customer', 'coupon',
+  'store_review', 'membership_plan', 'store_config', 'audit_log',
 ];
 const SEED_ACTIONS = [
+  'store_order.create', 'store_order.paid', 'store_order.pack', 'store_order.refund',
+  'store_product.price_change', 'audit_log.export',
   'outlet.create', 'outlet.update', 'outlet.approve', 'outlet.reject',
   'order.create', 'order.transition', 'order.cancel', 'order.credit_override',
   'payment.create', 'payment.collect',
   'sku.create', 'sku.update', 'inventory.create', 'inventory.update',
   'user.create', 'user.update', 'territory.create', 'route.create',
   'config.update', 'auth.login', 'auth.login_failed', 'auth.logout',
+];
+
+const WHO_OPTIONS = [
+  { value: 'staff', label: 'Staff' },
+  { value: 'customer', label: 'Customers' },
+  { value: 'system', label: 'The system itself' },
+];
+
+// Every change is also kept as the raw web request that carried it. Most people want the first kind.
+const KIND_OPTIONS = [
+  { value: 'action', label: 'What was done' },
+  { value: 'request', label: 'Raw requests' },
 ];
 
 const OUTCOME_OPTIONS = [
@@ -64,6 +80,8 @@ export function AuditPage() {
   const [entity, setEntity] = useState('');
   const [action, setAction] = useState('');
   const [outcome, setOutcome] = useState('');
+  const [who, setWho] = useState('');
+  const [kind, setKind] = useState('action');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
@@ -80,10 +98,12 @@ export function AuditPage() {
       entity: entity || undefined,
       action: action || undefined,
       outcome: (outcome || undefined) as AuditOutcome | undefined,
+      actor_type: (who || undefined) as AuditLogQuery['actor_type'],
+      source: kind || undefined,
       date_from: from || undefined,
       date_to: to || undefined,
     }),
-    [debouncedQ, debouncedActor, entity, action, outcome, from, to],
+    [debouncedQ, debouncedActor, entity, action, outcome, who, kind, from, to],
   );
 
   const query = useQuery({
@@ -196,7 +216,7 @@ export function AuditPage() {
     <div>
       <PageHeader
         title="Audit Log"
-        description="Immutable record of who changed what, when, and from where. Filter, inspect the field-level diff, and export for record-keeping."
+        description="Immutable record of who changed what, when, and from where. Filter, inspect the field-level diff, and export for record-keeping (up to 50,000 lines a file: narrow the dates for more)."
         actions={
           <Button variant="secondary" onClick={onExport} disabled={exporting}>
             {exporting ? <Spinner /> : <Download className="h-4 w-4" strokeWidth={1.5} />}
@@ -214,7 +234,7 @@ export function AuditPage() {
                 setQ(v);
                 setPage(1);
               }}
-              placeholder="Search action, entity, ID…"
+              placeholder="Search action, order code, ID…"
             />
             <SearchInput
               value={actor}
@@ -223,6 +243,24 @@ export function AuditPage() {
                 setPage(1);
               }}
               placeholder="Actor name / email…"
+            />
+            <Select
+              value={who}
+              onChange={(v) => {
+                setWho(v);
+                setPage(1);
+              }}
+              options={WHO_OPTIONS}
+              placeholder="Everyone"
+            />
+            <Select
+              value={kind}
+              onChange={(v) => {
+                setKind(v);
+                setPage(1);
+              }}
+              options={KIND_OPTIONS}
+              placeholder="Both kinds"
             />
             <Select
               value={entity}

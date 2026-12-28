@@ -7,6 +7,7 @@ import { Bell, CheckCheck } from 'lucide-react';
 import { notifications as notificationsApi } from '@/api/client';
 import { useAuth } from '@/auth/AuthContext';
 import { fromNow } from '@/lib/format';
+import { refreshLive } from '@/lib/live';
 import {
   groupMeta,
   notificationGroup,
@@ -15,9 +16,7 @@ import {
 } from '@/lib/notifications';
 import type { Notification } from '@/api/types';
 
-// Poll cadence for the unread count. Notifications are operational, not
-// real-time-critical; 60s is enough for a low-stock / overdue alert and costs
-// one small request per minute per open tab.
+// How often to look for new alerts. A new one also refreshes the lists on screen (lib/live.ts).
 const POLL_MS = 30_000;
 const PREVIEW_LIMIT = 8;
 
@@ -44,15 +43,18 @@ export function NotificationBell() {
   const unread = q.data?.unread_count ?? 0;
   const items = q.data?.items ?? [];
 
-  // Something new while the portal is open: say so, not only the little number.
+  // Something new while the portal is open: say so, and bring the open screen up to date.
   const toast = useToast();
   const newest = items[0];
   const seen = useRef<string | null>(null);
   useEffect(() => {
     if (!newest) return;
-    if (seen.current && seen.current !== newest.id && !newest.read) toast.success(newest.title);
+    if (seen.current && seen.current !== newest.id && !newest.read) {
+      toast.success(newest.title);
+      refreshLive(qc);
+    }
     seen.current = newest.id;
-  }, [newest, toast]);
+  }, [newest, toast, qc]);
 
   function refresh() {
     // Prefix invalidation: refreshes the bell AND the /notifications page.

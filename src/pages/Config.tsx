@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { config as configApi } from '@/api/client';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -6,6 +5,7 @@ import { Trash2 } from 'lucide-react';
 import { Button, Card, CardHeader, ErrorState, Field, LoadingState } from '@/components/ui/primitives';
 import { Pill } from '@/components/ui/StatusPill';
 import { errorMessage } from '@/lib/errors';
+import { useFormDraft } from '@/lib/useFormDraft';
 import { useToast } from '@/components/ui/Toast';
 import type {
   CreditAction,
@@ -31,16 +31,18 @@ export function ConfigPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const query = useQuery({ queryKey: ['config'], queryFn: configApi.get });
-  const [draft, setDraft] = useState<TenantConfig | null>(null);
-
-  useEffect(() => {
-    if (query.data) setDraft(structuredClone(query.data));
-  }, [query.data]);
+  const [draft, setDraft, saved] = useFormDraft<TenantConfig, TenantConfig | null>(
+    'config',
+    query.data,
+    structuredClone,
+    null,
+  );
 
   const save = useMutation({
     mutationFn: (body: Partial<TenantConfig>) => configApi.update(body),
     onSuccess: () => {
       toast.success('Configuration saved');
+      saved();
       qc.invalidateQueries({ queryKey: ['config'] });
     },
     onError: (e) => toast.error(errorMessage(e)),

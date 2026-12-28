@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { storeApi } from '@/api/storeClient';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button, Card, CardHeader, ErrorState, Field, LoadingState } from '@/components/ui/primitives';
 import { paiseToInr, inrToPaise } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import { useFormDraft } from '@/lib/useFormDraft';
 import { useToast } from '@/components/ui/Toast';
 import type { MembershipPlanAdmin, MembershipPlanInput } from '@/api/types';
 
@@ -65,26 +65,21 @@ export function StoreMembershipSettingsPage() {
   const toast = useToast();
   const query = useQuery({ queryKey: ['store', 'membership-plans'], queryFn: storeApi.membershipPlans.list });
 
-  const [draft, setDraft] = useState<MembershipPlanAdmin | null>(null);
-  const [planId, setPlanId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!query.data) return;
-    const active = query.data.items.find((p) => p.active) ?? query.data.items[0];
-    if (active) {
-      setDraft(structuredClone(active));
-      setPlanId(active.id);
-    } else {
-      setDraft(structuredClone(DEFAULT_PLAN));
-      setPlanId(null);
-    }
-  }, [query.data]);
+  const plan = query.data && (query.data.items.find((p) => p.active) ?? query.data.items[0]);
+  const planId = plan?.id ?? null;
+  const [draft, setDraft, saved] = useFormDraft<MembershipPlanAdmin, MembershipPlanAdmin | null>(
+    'plan',
+    query.data && (plan ?? DEFAULT_PLAN),
+    structuredClone,
+    null,
+  );
 
   const save = useMutation({
     mutationFn: (d: MembershipPlanAdmin) =>
       planId ? storeApi.membershipPlans.update(planId, toInput(d)) : storeApi.membershipPlans.create(toInput(d)),
     onSuccess: () => {
       toast.success('Club plan saved');
+      saved();
       qc.invalidateQueries({ queryKey: ['store', 'membership-plans'] });
     },
     onError: (e) => toast.error(errorMessage(e)),

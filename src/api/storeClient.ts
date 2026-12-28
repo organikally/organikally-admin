@@ -1,6 +1,7 @@
 // Typed STORE-admin API client (STORE_CONTRACT.md §6 + §6.9 DTOs).
 // Mounted under /admin/store/**; reuses the same request()/newIdempotencyKey()
 // helpers + Paginated<T> envelope as the Field-Sales client (§7.4).
+import type { BulkResult } from '@/lib/bulk';
 import { request, requestBlob, newIdempotencyKey } from './http';
 import type {
   AdjustBody,
@@ -34,6 +35,7 @@ import type {
   WarehouseCreated,
 } from './commerceTypes';
 import type {
+  HistoryEntry,
   AttentionItem,
   AttentionResponse,
   AttentionSeverity,
@@ -129,6 +131,8 @@ export const storeProducts = {
     request<StoreProductAdmin>(`${P}/products/${id}/unpublish`, { method: 'POST' }),
   archive: (id: string) =>
     request<StoreProductAdmin>(`${P}/products/${id}`, { method: 'DELETE' }),
+  bulk: (action: 'publish' | 'unpublish', ids: string[]) =>
+    request<BulkResult>(`${P}/products/bulk`, { method: 'POST', body: { action, ids }, timeoutMs: 120_000 }),
   flags: (id: string, body: StoreProductFlagsInput) =>
     request<StoreProductAdmin>(`${P}/products/${id}/flags`, { method: 'POST', body }),
 };
@@ -179,6 +183,12 @@ export const storeReviews = {
       method: 'POST',
       idempotencyKey: newIdempotencyKey(),
     }),
+  approveMany: (ids: string[]) =>
+    request<BulkResult>(`${P}/reviews/bulk`, {
+      method: 'POST',
+      body: { action: 'approve', ids },
+      timeoutMs: 120_000,
+    }),
   reject: (id: string, note?: string) =>
     request<StoreReviewAdmin>(`${P}/reviews/${id}/reject`, {
       method: 'POST',
@@ -216,6 +226,8 @@ export const storeOrders = {
   list: (q?: StoreOrderListQuery) =>
     request<Paginated<StoreOrderAdmin>>(`${P}/orders`, { query: q }),
   get: (id: string) => request<StoreOrderAdmin>(`${P}/orders/${id}`),
+  bulk: (action: 'pack' | 'deliver', ids: string[]) =>
+    request<BulkResult>(`${P}/orders/bulk`, { method: 'POST', body: { action, ids }, timeoutMs: 180_000 }),
   // Packing also issues the GST invoice, so it can outlast the 30-second default. A request the
   // browser gave up on may still finish on the server; the screens treat that as "check first".
   pack: (id: string) =>
@@ -761,6 +773,8 @@ export type { OrderSettlement };
 export const storeCategories = () => request<{ items: StoreCategory[] }>(`${P}/categories`);
 
 export const storeApi = {
+  /** Who did what to one shop record, newest first. */
+  history: (id: string) => request<{ items: HistoryEntry[] }>(`/audit-logs/record/${id}`),
   products: storeProducts,
   recipes: storeRecipes,
   reviews: storeReviews,

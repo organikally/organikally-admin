@@ -14,6 +14,7 @@ import { errorMessage } from '@/lib/errors';
 import { SetupChecklist } from '@/components/store/SetupChecklist';
 import { DailySales } from '@/components/store/DailySales';
 import { useAuth } from '@/auth/AuthContext';
+import { EVERY } from '@/lib/live';
 import type { StoreLowStockItem, StoreRecentOrder } from '@/api/types';
 
 export function StoreDashboardPage() {
@@ -24,6 +25,7 @@ export function StoreDashboardPage() {
   const query = useQuery({
     queryKey: ['store', 'analytics', { from, to }],
     queryFn: () => storeApi.analytics.summary({ from: from || undefined, to: to || undefined }),
+    refetchInterval: EVERY.desk,
   });
 
   // Organikaly Club KPI row (MEMBERSHIP_CONTRACT §8). Rendered only when the

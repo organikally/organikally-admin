@@ -57,10 +57,15 @@ export function pct(n: number | null | undefined, digits = 0): string {
   return `${n.toFixed(digits)}%`;
 }
 
+/** A time from the server. One without a zone is UTC: read as local time it would be 5½ hours off in India. */
+export function serverTime(iso: string): Date {
+  return parseISO(/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(iso) ? `${iso}Z` : iso);
+}
+
 export function dateShort(iso?: string | null): string {
   if (!iso) return '-';
   try {
-    return format(parseISO(iso), 'd MMM yyyy');
+    return format(serverTime(iso), 'd MMM yyyy');
   } catch {
     return '-';
   }
@@ -69,7 +74,7 @@ export function dateShort(iso?: string | null): string {
 export function dateTime(iso?: string | null): string {
   if (!iso) return '-';
   try {
-    return format(parseISO(iso), 'd MMM yyyy, HH:mm');
+    return format(serverTime(iso), 'd MMM yyyy, HH:mm');
   } catch {
     return '-';
   }
@@ -78,7 +83,7 @@ export function dateTime(iso?: string | null): string {
 export function timeOnly(iso?: string | null): string {
   if (!iso) return '-';
   try {
-    return format(parseISO(iso), 'HH:mm');
+    return format(serverTime(iso), 'HH:mm');
   } catch {
     return '-';
   }
@@ -87,7 +92,7 @@ export function timeOnly(iso?: string | null): string {
 export function fromNow(iso?: string | null): string {
   if (!iso) return '-';
   try {
-    return formatDistanceToNow(parseISO(iso), { addSuffix: true });
+    return formatDistanceToNow(serverTime(iso), { addSuffix: true });
   } catch {
     return '-';
   }
@@ -96,7 +101,7 @@ export function fromNow(iso?: string | null): string {
 export function daysSince(iso?: string | null): number | null {
   if (!iso) return null;
   try {
-    return differenceInDays(new Date(), parseISO(iso));
+    return differenceInDays(new Date(), serverTime(iso));
   } catch {
     return null;
   }

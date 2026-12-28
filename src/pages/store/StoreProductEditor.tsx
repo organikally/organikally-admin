@@ -8,7 +8,9 @@ import { Button, Card, CardHeader, ErrorState, Field, LoadingState, Spinner } fr
 import { MediaField } from '@/components/ui/MediaField';
 import { Pill, StoreProductStatusPill } from '@/components/ui/StatusPill';
 import { formatPaise, num } from '@/lib/format';
+import { RecordHistory } from '@/components/audit/RecordHistory';
 import { errorMessage } from '@/lib/errors';
+import { useFormDraft } from '@/lib/useFormDraft';
 import { useToast } from '@/components/ui/Toast';
 import { checkGstRate, checkHsn } from '@/lib/tax';
 import { weightProblem } from '@/lib/commerce';
@@ -138,7 +140,6 @@ export function StoreProductEditorPage() {
   const qc = useQueryClient();
   const toast = useToast();
 
-  const [draft, setDraft] = useState<ProductDraft>(EMPTY);
   const [newItem, setNewItem] = useState(false);
   const cats = useQuery({ queryKey: ['store', 'categories'], queryFn: storeApi.categories, staleTime: 60_000 });
 
@@ -156,9 +157,7 @@ export function StoreProductEditorPage() {
     staleTime: 5 * 60_000,
   });
 
-  useEffect(() => {
-    if (product.data) setDraft(toDraft(product.data));
-  }, [product.data]);
+  const [draft, setDraft, saved] = useFormDraft(id, product.data, toDraft, EMPTY);
 
   function patch<K extends keyof ProductDraft>(key: K, value: ProductDraft[K]) {
     setDraft((d) => ({ ...d, [key]: value }));
@@ -174,6 +173,7 @@ export function StoreProductEditorPage() {
       isNew ? storeApi.products.create(toInput(draft)) : storeApi.products.update(id, toInput(draft)),
     onSuccess: (p) => {
       toast.success(isNew ? 'Product created (draft)' : 'Product saved');
+      saved();
       invalidate();
       if (isNew) navigate(`/store/products/${p.id}`, { replace: true });
     },
@@ -522,6 +522,7 @@ export function StoreProductEditorPage() {
               </div>
             </Card>
           )}
+          {p && <RecordHistory id={p.id} version={p.updated_at} />}
         </div>
       </div>
 
@@ -563,12 +564,15 @@ function MerchandisingCard({ product }: { product: StoreProductAdmin }) {
   const [badges, setBadges] = useState((product.badges ?? []).join(', '));
   const [sortOrder, setSortOrder] = useState(String(product.sort_order ?? 0));
 
+  // By value, not by `product`: a background refresh with the same flags leaves the form alone.
+  const savedBadges = (product.badges ?? []).join(', ');
+  const savedOrder = String(product.sort_order ?? 0);
   useEffect(() => {
     setFeatured(product.featured);
     setIsHero(product.is_hero);
-    setBadges((product.badges ?? []).join(', '));
-    setSortOrder(String(product.sort_order ?? 0));
-  }, [product]);
+    setBadges(savedBadges);
+    setSortOrder(savedOrder);
+  }, [product.featured, product.is_hero, savedBadges, savedOrder]);
 
   const save = useMutation({
     mutationFn: () =>

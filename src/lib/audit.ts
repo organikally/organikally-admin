@@ -33,6 +33,16 @@ export function auditActionLabel(action: string): string {
   return verb.replace(/[_-]+/g, ' ').trim() || action;
 }
 
+/** "Asha (customer)" and "price change", for a record's history. */
+export function historyLine(
+  e: Pick<AuditLog, 'action' | 'actor_name' | 'actor_email' | 'actor_role'>,
+): { who: string; what: string } {
+  const name = e.actor_name || e.actor_email;
+  const who =
+    e.actor_role === 'customer' ? `${name || 'Customer'} (customer)` : name || 'The system';
+  return { who, what: auditActionLabel(e.action) };
+}
+
 const DANGER =
   /(fail|denied|deny|error|reject|cancel|delete|destroy|remove|block|revoke|disable|forbidden|unauthor|breach)/i;
 const SUCCESS =

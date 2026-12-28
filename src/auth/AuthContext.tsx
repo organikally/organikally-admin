@@ -6,7 +6,16 @@ import { getToken, setToken, setUnauthorizedHandler } from '@/api/http';
 import type { Capability } from './rbac';
 import { can } from './rbac';
 import { SESSION_EXPIRED_KEY } from './sessionFlag';
+import { queryClient } from '@/lib/queryClient';
+import { isRefused } from '@/lib/errors';
 import type { User } from '@/api/types';
+
+/** Forget the person: their login, and everything of theirs this tab has read. */
+function forget(setUser: (u: null) => void): void {
+  setToken(null);
+  setUser(null);
+  queryClient.clear();
+}
 
 interface AuthState {
   user: User | null;
@@ -27,8 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     // This device stops getting the alerts of the person who just left.
     void turnOffAlerts().catch(() => undefined);
-    setToken(null);
-    setUser(null);
+    forget(setUser);
     // best-effort server logout; ignore failures
     void auth.logout().catch(() => undefined);
   }, []);
@@ -37,8 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Only forget the session here once the server confirmed: a failed call leaves every login as it was.
     await auth.signOutEverywhere();
     void turnOffAlerts().catch(() => undefined);
-    setToken(null);
-    setUser(null);
+    forget(setUser);
   }, []);
 
   // Force logout on any 401 from the API layer.
@@ -53,8 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           /* storage blocked: the login page just will not explain */
         }
       }
-      setToken(null);
-      setUser(null);
+      forget(setUser);
     });
     return () => setUnauthorizedHandler(null);
   }, []);
@@ -66,22 +72,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     let cancelled = false;
-    auth
-      .me()
-      .then((u) => {
-        if (!cancelled) setUser(u);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setToken(null);
-          setUser(null);
+    let again: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      try {
+        const me = await auth.me();
+        if (!cancelled) setUser(me);
+      } catch (e) {
+        if (cancelled) return;
+        // A server restart or a dropped line says nothing about the login: keep it and ask again.
+        if (!isRefused(e)) {
+          again = setTimeout(() => void check(), 3_000);
+          return;
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+        forget(setUser);
+      }
+      if (!cancelled) setLoading(false);
+    };
+    void check();
     return () => {
       cancelled = true;
+      clearTimeout(again);
     };
   }, []);
 

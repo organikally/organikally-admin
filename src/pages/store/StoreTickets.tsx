@@ -11,6 +11,7 @@ import { FilterBar, SearchInput, Select } from '@/components/ui/Filters';
 import { Pill, TicketStatusPill } from '@/components/ui/StatusPill';
 import { fromNow } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import { EVERY } from '@/lib/live';
 import { useDebounced } from '@/lib/useDebounced';
 import { CATEGORY_LABEL, TICKET_STATUSES, categoryLabel } from '@/lib/tickets';
 import { useAuth } from '@/auth/AuthContext';
@@ -55,6 +56,7 @@ export function StoreTicketsPage() {
         page_size: PAGE_SIZE,
       }),
     placeholderData: (prev) => prev,
+    refetchInterval: EVERY.desk,
   });
 
   const columns: Column<TicketAdmin>[] = [
