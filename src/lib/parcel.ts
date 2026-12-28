@@ -23,6 +23,15 @@ export const PARCEL_REASONS = [
   { value: 'other', label: 'Something else' },
 ];
 
+/** A warning when a parcel is marked delivered so soon after it left that it is likely a slip. */
+export function deliveredEarly(shippedAt: string | null | undefined, now = Date.now()): string | null {
+  if (!shippedAt) return null;
+  const minutes = Math.floor((now - new Date(shippedAt).getTime()) / 60_000);
+  if (!(minutes < 120)) return null;
+  const ago = minutes < 1 ? 'less than a minute' : minutes === 1 ? '1 minute' : `${minutes} minutes`;
+  return `This order was marked shipped only ${ago} ago. Check that the customer really has it.`;
+}
+
 export function needsReason(event: ParcelEvent): boolean {
   return event === 'delivery_failed' || event === 'returning';
 }

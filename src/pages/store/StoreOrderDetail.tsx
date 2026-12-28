@@ -46,6 +46,7 @@ import {
   BookCourierDialog,
   CancelBookingDialog,
   CancelDialog,
+  DeliverDialog,
   InvoiceDialog,
   MarkReturnedDialog,
   RefundDialog,
@@ -76,7 +77,7 @@ import { openFreshLink } from '@/lib/openDocument';
 import { settlementLabel, settlementTone } from '@/lib/commerce';
 import type { StoreLineItem, StoreOrderAdmin, StoreOrderStatus } from '@/api/types';
 
-type Dialog = null | 'ship' | 'book' | 'cancelbook' | 'cancel' | 'refund' | 'resume' | 'returned' | 'resolve' | 'invoice' | 'email';
+type Dialog = null | 'ship' | 'deliver' | 'book' | 'cancelbook' | 'cancel' | 'refund' | 'resume' | 'returned' | 'resolve' | 'invoice' | 'email';
 
 // Orders that have a parcel to pack: the packing slip and label make sense from payment onwards.
 const NO_PARCEL = new Set(['created', 'pending_payment', 'payment_failed', 'cancelled', 'refunded']);
@@ -309,12 +310,7 @@ export function StoreOrderDetailPage() {
                 {actions.deliver.allowed && (
                   <Button
                     disabled={busy}
-                    onClick={() =>
-                      void runner.run('deliver', () => storeApi.orders.deliver(id), {
-                        success: 'Marked delivered. The customer has been told.',
-                        onSuccess: done,
-                      })
-                    }
+                    onClick={() => setDialog('deliver')}
                   >
                     <PackageCheck className="h-4 w-4" strokeWidth={1.5} />
                     Mark delivered
@@ -792,6 +788,21 @@ export function StoreOrderDetailPage() {
               inline: true,
               checkFirst: true,
               success: 'Shipped. The customer has been told.',
+              onSuccess: done,
+            })
+          }
+        />
+      )}
+      {dialog === 'deliver' && (
+        <DeliverDialog
+          order={o}
+          busy={busy}
+          error={runner.error}
+          onClose={close}
+          onSubmit={() =>
+            void runner.run('deliver', () => storeApi.orders.deliver(id), {
+              inline: true,
+              success: 'Marked delivered. The customer has been told.',
               onSuccess: done,
             })
           }

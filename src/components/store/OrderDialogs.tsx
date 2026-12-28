@@ -15,7 +15,8 @@ import { Link } from 'react-router-dom';
 import { STORE_ACTION_NOTE } from '@/lib/storeOrderLifecycle';
 import { useAuth } from '@/auth/AuthContext';
 import { customerLabel } from '@/lib/customerLabel';
-import { bookingStepLabel, providerShort } from '@/lib/courier';
+import { bookingStepLabel, HAND_COURIERS, OTHER_COURIER, OWN_DELIVERY, providerShort, trackingProblem } from '@/lib/courier';
+import { deliveredEarly } from '@/lib/parcel';
 
 interface Common {
   order: StoreOrderAdmin;
@@ -277,12 +278,16 @@ export function ShipDialog({
 }: Omit<Common, 'order'> & {
   onSubmit: (body: { courier: string; awb: string; tracking_url?: string }) => void;
 }) {
-  const [courier, setCourier] = useState('');
+  const [choice, setChoice] = useState('');
+  const [otherName, setOtherName] = useState('');
   const [awb, setAwb] = useState('');
   const [url, setUrl] = useState('');
+  const own = choice === OWN_DELIVERY;
+  const courier = choice === OTHER_COURIER ? otherName.trim() : choice;
+  const awbBad = choice ? trackingProblem(choice, awb) : null;
   const urlTrim = url.trim();
   const urlBad = urlTrim !== '' && !isSafeHttpUrl(urlTrim);
-  const valid = courier.trim() !== '' && !urlBad;
+  const valid = courier.length >= 3 && !awbBad && (own || !urlBad);
   return (
     <Modal
       open
@@ -297,7 +302,9 @@ export function ShipDialog({
           </Button>
           <Button
             disabled={busy || !valid}
-            onClick={() => onSubmit({ courier: courier.trim(), awb: awb.trim(), tracking_url: urlTrim || undefined })}
+            onClick={() =>
+              onSubmit({ courier, awb: own ? '' : awb.trim(), tracking_url: own ? undefined : urlTrim || undefined })
+            }
           >
             Mark shipped
           </Button>
@@ -307,18 +314,59 @@ export function ShipDialog({
       <div className="space-y-3">
         <Notice tone="info">{STORE_ACTION_NOTE.ship}</Notice>
         <Field label="Courier" required>
-          <input className="input" maxLength={100} value={courier} onChange={(e) => setCourier(e.target.value)} placeholder="Our own delivery, BlueDart…" />
+          <select className="input" value={choice} onChange={(e) => setChoice(e.target.value)}>
+            <option value="">Choose…</option>
+            {HAND_COURIERS.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
         </Field>
-        <Field label="AWB / tracking number" hint="Leave blank if we deliver it ourselves.">
-          <input className="input tnum" maxLength={100} value={awb} onChange={(e) => setAwb(e.target.value)} />
-        </Field>
-        <Field label="Tracking link" hint="Optional. Must start with https://">
-          <input className="input" maxLength={500} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
-        </Field>
-        {urlBad && <p className="text-xs text-danger">That does not look like a web link.</p>}
+        {choice === OTHER_COURIER && (
+          <Field label="Courier's name" required hint="The customer sees this name.">
+            <input className="input" maxLength={100} value={otherName} onChange={(e) => setOtherName(e.target.value)} />
+          </Field>
+        )}
+        {choice !== '' && !own && (
+          <>
+            <Field
+              label="Tracking number"
+              required={choice !== OTHER_COURIER}
+              hint="From the courier's receipt. It is emailed to the customer."
+            >
+              <input className="input tnum" maxLength={100} value={awb} onChange={(e) => setAwb(e.target.value)} />
+            </Field>
+            {awb.trim() !== '' && awbBad && <p className="text-xs text-danger">{awbBad}</p>}
+            <Field label="Tracking link" hint="Optional. Must start with https://">
+              <input className="input" maxLength={500} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
+            </Field>
+            {urlBad && <p className="text-xs text-danger">That does not look like a web link.</p>}
+          </>
+        )}
         {error && <Notice tone="danger">{error}</Notice>}
       </div>
     </Modal>
+  );
+}
+
+export function DeliverDialog({ order, busy, error, onClose, onSubmit }: Common & { onSubmit: () => void }) {
+  const early = deliveredEarly(order.shipment.shipped_at);
+  return (
+    <ConfirmDialog
+      open
+      title="Mark this order delivered"
+      confirmLabel="Yes, it was delivered"
+      onClose={onClose}
+      onConfirm={onSubmit}
+      busy={busy}
+      error={error}
+      facts={[
+        { label: 'Customer', value: customerLabel(order) },
+        { label: 'Order', value: `${order.code} · ${formatPaise(order.total_paise)}` },
+      ]}
+    >
+      {early && <Notice tone="warning">{early}</Notice>}
+      <p>The customer is emailed at once, and their time to ask for a return starts now. This cannot be undone.</p>
+    </ConfirmDialog>
   );
 }
 
