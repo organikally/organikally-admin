@@ -43,6 +43,14 @@ test('a checklist row this page has never heard of is shown like any other', () 
   assert.equal(checklist([row({}), backup(true)], true).trim(), '');
 });
 
+test('an amber row is worth fixing and never says it blocks selling', () => {
+  const amber = row({ key: 'backup', label: 'Database backup', ok: false, status: 'amber', critical: false, detail: 'The last backup is 5 hours old (1.2 MB), but it is only on the server.' });
+  const text = checklist([row({}), amber]);
+  assert.match(text, /Everything that blocks selling is in place/);
+  assert.match(text, /Database backup worth fixing The last backup is 5 hours old/);
+  assert.match(checklist([row({}), amber], true), /Database backup/);
+});
+
 test('"Who did what" shows an edit in plain words', () => {
   const text = shown(createElement(RecordHistory, { id: 'r1' }), ['store', 'history', 'r1', undefined], {
     items: [{

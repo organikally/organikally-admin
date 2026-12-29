@@ -7,7 +7,8 @@ export interface HealthItem {
   key: string;
   label: string;
   ok: boolean;
-  status: 'green' | 'red';
+  /** Amber: working, but worth fixing. It comes with `ok: false` and `critical: false`. */
+  status: 'green' | 'amber' | 'red';
   /** A red critical row means the store cannot safely take real orders. */
   critical: boolean;
   detail: string;
