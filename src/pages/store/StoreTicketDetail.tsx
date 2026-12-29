@@ -325,6 +325,17 @@ export function StoreTicketDetailPage() {
                   )
                 }
               />
+              {t.customer_phone && (
+                <Row
+                  label="Phone"
+                  value={
+                    <a className="text-gold-ink tnum hover:underline" href={`tel:${t.customer_phone.replace(/[^+\d]/g, '')}`}>
+                      {t.customer_phone}
+                    </a>
+                  }
+                />
+              )}
+              {!t.customer_id && <Row label="Account" value="None: sent from the complaint form. Replies go by email." />}
               <Row label="Last customer message" value={t.last_customer_message_at ? fromNow(t.last_customer_message_at) : '—'} />
               <Row label="Last staff reply" value={t.last_staff_message_at ? fromNow(t.last_staff_message_at) : '—'} />
               <Row label="Assigned" value={mine ? 'You' : t.assigned_to ? assigneeName : 'Nobody'} />

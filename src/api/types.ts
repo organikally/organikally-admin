@@ -1658,6 +1658,7 @@ export type TicketCategory =
   | 'product'
   | 'return_refund'
   | 'account'
+  | 'grievance'
   | 'other';
 
 export interface TicketMessage {
@@ -1691,6 +1692,7 @@ export interface TicketAdmin {
   updated_at: string;
   resolved_at?: string | null;
   customer_id?: string;
+  customer_phone?: string | null;
   customer_email?: string | null;
   customer_name?: string | null;
   order_id?: string | null;

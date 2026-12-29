@@ -94,7 +94,11 @@ export function StoreTicketsPage() {
         </div>
       ),
     },
-    { key: 'category', header: 'Topic', render: (t) => categoryLabel(t.category) },
+    {
+      key: 'category',
+      header: 'Topic',
+      render: (t) => (t.category === 'grievance' ? <Pill tone="danger">Complaint</Pill> : categoryLabel(t.category)),
+    },
     { key: 'order', header: 'Order', render: (t) => <span className="tnum">{t.order_code ?? '—'}</span> },
     {
       key: 'status',
@@ -115,7 +119,7 @@ export function StoreTicketsPage() {
 
   return (
     <div>
-      <PageHeader title="Support tickets" description="Customers asking for help. Replies go to them by email and push; internal notes stay with staff." />
+      <PageHeader title="Support tickets" description="Customers asking for help, and complaints from the website. Replies go to them by email and push; internal notes stay with staff." />
       <Card pad={false}>
         <div className="p-3">
           <FilterBar>

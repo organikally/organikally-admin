@@ -10,6 +10,7 @@ export const CATEGORY_LABEL: Record<TicketCategory, string> = {
   product: 'Product',
   return_refund: 'Return or refund',
   account: 'Account',
+  grievance: 'Complaint',
   other: 'Other',
 };
 
