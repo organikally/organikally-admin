@@ -46,6 +46,23 @@ test('an entry with before and after lists only what changed', () => {
   ]);
 });
 
+test('a number keeps its unit when its field has a short name', () => {
+  assert.equal(formatAuditValue('return_window_hours', 48), '48 hours');
+  assert.equal(formatAuditValue('payment_ttl_min', 30), '30 minutes');
+  assert.equal(formatAuditValue('weight_grams', 1200), '1,200 g');
+  assert.equal(formatAuditValue('gst_rate', 5), '5%');
+  assert.equal(formatAuditValue('gst_rate_percent', 0), '0%');
+});
+
+test('the same moment written with and without a zone is not a change', () => {
+  // A saved record is read back without a zone; the edit that arrives has one.
+  const { changed } = computeDiff(
+    { starts_at: '2026-12-29T18:30:00', check_in: { timestamp: '2026-12-29T04:30:00' }, ends_at: '2026-12-31T18:29:00' },
+    { starts_at: '2026-12-29T18:30:00Z', check_in: { timestamp: '2026-12-29T04:30:00Z' }, ends_at: '2026-12-31T19:29:00Z' },
+  );
+  assert.deepEqual(changed.map((c) => c.key), ['ends_at']);
+});
+
 test('records, actions and roles are named in words', () => {
   const { auditEntityLabel, auditEventLabel, auditRoleLabel } = audit;
   assert.equal(auditEntityLabel('sku'), 'Catalog item');

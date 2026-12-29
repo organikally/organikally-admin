@@ -4,7 +4,7 @@
 import { ROLE_LABELS } from '@/auth/rbac';
 import { WEEKDAYS } from '@/lib/dates';
 import { FIELD_LABELS } from '@/lib/errors';
-import { dateTime, formatPaise, money, num } from '@/lib/format';
+import { dateTime, formatPaise, money, num, serverTime } from '@/lib/format';
 import type { AuditLog, AuditOutcome, Role } from '@/api/types';
 
 // Mirrors the StatusPill `Tone` union (minus `brand`); every value below is a
@@ -115,6 +115,14 @@ export function statusTone(code?: number | null): AuditTone {
 // credit_days) so they don't render as ₹.
 const MONEY_KEY =
   /(^|_)(mrp|ptr|ptd|subtotal|balance|outstanding|amount|amt)($|_)|_total$|^total$|unit_price|order_value|credit_limit|line_total|amount_collected/i;
+// Fields whose plain name does not say what the number is counted in.
+const UNITS: Record<string, string> = {
+  gst_rate: '%',
+  gst_rate_percent: '%',
+  weight_grams: ' g',
+  return_window_hours: ' hours',
+  payment_ttl_min: ' minutes',
+};
 const DATE_KEY = /(_at$|_date$|^date$|timestamp|expires|due|starts_at|ends_at|seen)/i;
 // Text under these keys is a name for a machine: it is shown exactly as it is stored.
 const EXACT_KEY = /(^|_)(ids?|slug|path|key|uuid|url|email)$|^code$/i;
@@ -129,7 +137,7 @@ export function formatAuditValue(key: string, value: unknown): string {
     if (/_paise$/i.test(key)) return formatPaise(value);
     if (MONEY_KEY.test(key)) return money(value);
     if (key === 'day_of_week') return WEEKDAYS[value] ?? num(value);
-    return num(value);
+    return `${num(value)}${UNITS[key] ?? ''}`;
   }
   if (typeof value === 'string') {
     if (ISO_RE.test(value) && DATE_KEY.test(key)) return dateTime(value);
@@ -193,8 +201,14 @@ export function changeType(log: Pick<AuditLog, 'before' | 'after'>): ChangeType 
   return 'none';
 }
 
+/** The server writes a stored time without a zone and a new one with "Z": the same moment is no change. */
+function sameMoment(a: string, b: string): boolean {
+  return ISO_RE.test(a) && ISO_RE.test(b) && serverTime(a).getTime() === serverTime(b).getTime();
+}
+
 function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
+  if (typeof a === 'string' && typeof b === 'string') return sameMoment(a, b);
   if (a === null || b === null || a === undefined || b === undefined) return a === b;
   if (typeof a !== typeof b) return false;
   if (Array.isArray(a) && Array.isArray(b)) {
