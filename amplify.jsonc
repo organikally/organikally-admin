@@ -1,0 +1,11 @@
+// How AWS Amplify builds this app. The server address is an Amplify variable.
+{
+  "name": "organikally-admin",
+  "deploy": {
+    "install": "npm ci",
+    "build": "npm run build",
+    "output_directory": "dist"
+  },
+  // Screens are drawn in the browser, so any address without a file gets index.html.
+  "spa_fallback": "/index.html"
+}

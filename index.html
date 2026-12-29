@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <!-- The host cannot send X-Frame-Options for these files, so never draw inside another site's frame. -->
+    <script>
+      if (window.top !== window.self) { window.stop(); document.documentElement.textContent = ''; }
+    </script>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
