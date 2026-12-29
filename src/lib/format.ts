@@ -62,6 +62,24 @@ export function serverTime(iso: string): Date {
   return parseISO(/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(iso) ? `${iso}Z` : iso);
 }
 
+/** A server time as the value of a `datetime-local` box, on this device's clock. Blank when there is none. */
+export function toLocalInput(iso?: string | null): string {
+  if (!iso) return '';
+  const d = serverTime(iso);
+  return Number.isNaN(d.getTime()) ? '' : format(d, "yyyy-MM-dd'T'HH:mm");
+}
+
+/**
+ * What was typed in a `datetime-local` box, as the moment to send to the server. Blank sends null.
+ * `loaded` is the server time the box was filled from: a box nobody changed sends that exact
+ * moment back, seconds included, which the box itself does not show.
+ */
+export function fromLocalInput(value: string, loaded?: string | null): string | null {
+  if (!value) return null;
+  const d = loaded && value === toLocalInput(loaded) ? serverTime(loaded) : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export function dateShort(iso?: string | null): string {
   if (!iso) return '-';
   try {

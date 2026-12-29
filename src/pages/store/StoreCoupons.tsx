@@ -13,94 +13,11 @@ import { formatPaise, num, dateShort } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { useToast } from '@/components/ui/Toast';
 import { useDebounced } from '@/lib/useDebounced';
-import type { Coupon, CouponInput, CouponScope, CouponType } from '@/api/types';
+import { EMPTY_COUPON, couponToForm, couponToInput } from '@/lib/couponForm';
+import type { CouponForm } from '@/lib/couponForm';
+import type { Coupon, CouponScope, CouponType } from '@/api/types';
 
 const PAGE_SIZE = 20;
-
-interface CouponForm {
-  code: string;
-  type: CouponType;
-  percent_off: string;
-  amount_off: string; // INR
-  max_discount: string; // INR
-  min_order_value: string; // INR
-  applies_to: CouponScope;
-  category: string;
-  product_ids: string; // comma-separated
-  starts_at: string;
-  ends_at: string;
-  usage_limit: string;
-  usage_limit_per_customer: string;
-  active: boolean;
-  members_only: boolean;
-  description: string;
-}
-
-const EMPTY: CouponForm = {
-  code: '',
-  type: 'percent',
-  percent_off: '10',
-  amount_off: '',
-  max_discount: '',
-  min_order_value: '',
-  applies_to: 'all',
-  category: '',
-  product_ids: '',
-  starts_at: '',
-  ends_at: '',
-  usage_limit: '',
-  usage_limit_per_customer: '',
-  active: true,
-  members_only: false,
-  description: '',
-};
-
-function toForm(c: Coupon): CouponForm {
-  // Prefer the view's INR companions; fall back to deriving from paise.
-  const amountOff = c.amount_off ?? (c.amount_off_paise != null ? c.amount_off_paise / 100 : null);
-  const maxDiscount = c.max_discount ?? (c.max_discount_paise != null ? c.max_discount_paise / 100 : null);
-  const minOrder = c.min_order_value ?? (c.min_order_value_paise ? c.min_order_value_paise / 100 : 0);
-  return {
-    code: c.code,
-    type: c.type,
-    percent_off: c.percent_off != null ? String(c.percent_off) : '',
-    amount_off: amountOff != null ? String(amountOff) : '',
-    max_discount: maxDiscount != null ? String(maxDiscount) : '',
-    min_order_value: minOrder ? String(minOrder) : '',
-    applies_to: c.applies_to,
-    category: c.category ?? '',
-    product_ids: (c.product_ids ?? []).join(', '),
-    starts_at: c.starts_at ? c.starts_at.slice(0, 16) : '',
-    ends_at: c.ends_at ? c.ends_at.slice(0, 16) : '',
-    usage_limit: c.usage_limit != null ? String(c.usage_limit) : '',
-    usage_limit_per_customer: c.usage_limit_per_customer != null ? String(c.usage_limit_per_customer) : '',
-    active: c.active,
-    members_only: !!c.members_only,
-    description: c.description ?? '',
-  };
-}
-
-function toInput(f: CouponForm): CouponInput {
-  // Coupon endpoints speak INR on input; the backend converts to paise.
-  return {
-    code: f.code.trim().toUpperCase(),
-    type: f.type,
-    percent_off: f.type === 'percent' ? Number(f.percent_off) || 0 : null,
-    amount_off: f.type === 'fixed' ? Number(f.amount_off) : null,
-    max_discount: f.type === 'percent' && f.max_discount !== '' ? Number(f.max_discount) : null,
-    min_order_value: f.min_order_value === '' ? 0 : Number(f.min_order_value),
-    applies_to: f.applies_to,
-    category: f.applies_to === 'category' ? f.category.trim() || null : null,
-    product_ids: f.applies_to === 'product' ? f.product_ids.split(',').map((s) => s.trim()).filter(Boolean) : [],
-    starts_at: f.starts_at ? new Date(f.starts_at).toISOString() : null,
-    ends_at: f.ends_at ? new Date(f.ends_at).toISOString() : null,
-    usage_limit: f.usage_limit === '' ? null : Number(f.usage_limit),
-    usage_limit_per_customer: f.usage_limit_per_customer === '' ? null : Number(f.usage_limit_per_customer),
-    active: f.active,
-    members_only: f.members_only,
-    description: f.description.trim() || null,
-  };
-}
 
 function couponValue(c: Coupon): string {
   if (c.type === 'percent') return `${c.percent_off ?? 0}% off`;
@@ -117,7 +34,7 @@ export function StoreCouponsPage() {
   const debouncedQ = useDebounced(q, 300);
 
   const [editing, setEditing] = useState<Coupon | null>(null);
-  const [form, setForm] = useState<CouponForm>(EMPTY);
+  const [form, setForm] = useState<CouponForm>(EMPTY_COUPON);
   const [open, setOpen] = useState(false);
 
   const query = useQuery({
@@ -132,7 +49,7 @@ export function StoreCouponsPage() {
   });
 
   const save = useMutation({
-    mutationFn: () => (editing ? storeApi.coupons.update(editing.id, toInput(form)) : storeApi.coupons.create(toInput(form))),
+    mutationFn: () => (editing ? storeApi.coupons.update(editing.id, couponToInput(form, editing)) : storeApi.coupons.create(couponToInput(form))),
     onSuccess: () => {
       toast.success(editing ? 'Coupon updated' : 'Coupon created');
       setOpen(false);
@@ -152,12 +69,12 @@ export function StoreCouponsPage() {
 
   function openCreate() {
     setEditing(null);
-    setForm(EMPTY);
+    setForm(EMPTY_COUPON);
     setOpen(true);
   }
   function openEdit(c: Coupon) {
     setEditing(c);
-    setForm(toForm(c));
+    setForm(couponToForm(c));
     setOpen(true);
   }
   function patch<K extends keyof CouponForm>(key: K, value: CouponForm[K]) {

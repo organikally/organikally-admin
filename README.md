@@ -145,7 +145,8 @@ scope but never widens it.
   **Invoices** (readiness, issue pending with a back-dating warning), **Disputes**, **Reconciliation**.
 - **Business details** — the seller's legal details; per-field server errors; only changed fields are sent.
 - **Coupons** — CRUD with type (percent / fixed / free-shipping), value, min spend, scope, validity
-  window and usage caps.
+  window and usage caps. Dates are shown on this device's clock; the server keeps them in UTC. Every
+  date-and-time box goes through `toLocalInput` / `fromLocalInput` in `src/lib/format.ts`, never by hand.
 - **Customers** — list + detail (profile, addresses, lifetime value, orders) with block/unblock
   (manage cap only).
 - **Promotions** — set the storefront hero and curate the featured rail.

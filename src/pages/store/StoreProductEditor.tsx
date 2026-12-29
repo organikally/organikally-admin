@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { Button, Card, CardHeader, ErrorState, Field, LoadingState, Spinner } from '@/components/ui/primitives';
 import { MediaField } from '@/components/ui/MediaField';
 import { Pill, StoreProductStatusPill } from '@/components/ui/StatusPill';
-import { formatPaise, num } from '@/lib/format';
+import { formatPaise, fromLocalInput, num, toLocalInput } from '@/lib/format';
 import { RecordHistory } from '@/components/audit/RecordHistory';
 import { errorMessage } from '@/lib/errors';
 import { useFormDraft } from '@/lib/useFormDraft';
@@ -66,14 +66,6 @@ const EMPTY: ProductDraft = {
   weight_grams: '',
 };
 
-/** Server time to the value a datetime-local input expects. */
-function toLocalInput(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-}
-
 function toDraft(p: StoreProductAdmin): ProductDraft {
   return {
     sku_id: p.sku_id,
@@ -105,7 +97,7 @@ function toDraft(p: StoreProductAdmin): ProductDraft {
   };
 }
 
-function toInput(d: ProductDraft): StoreProductInput {
+function toInput(d: ProductDraft, saved?: StoreProductAdmin): StoreProductInput {
   return {
     sku_id: d.sku_id.trim(),
     name: d.name.trim(),
@@ -122,7 +114,7 @@ function toInput(d: ProductDraft): StoreProductInput {
     canonical_path: d.canonical_path.trim() || undefined,
     gtin: d.gtin.trim() || undefined,
     members_only: d.members_only,
-    early_access_until: d.early_access_until ? new Date(d.early_access_until).toISOString() : null,
+    early_access_until: fromLocalInput(d.early_access_until, saved?.early_access_until),
     max_qty_per_order: d.max_qty_per_order === '' ? null : Number(d.max_qty_per_order),
     low_stock_threshold: d.low_stock_threshold === '' ? null : Number(d.low_stock_threshold),
     // Blank clears the field. Nothing is ever filled in for the person.
@@ -170,7 +162,7 @@ export function StoreProductEditorPage() {
 
   const save = useMutation({
     mutationFn: () =>
-      isNew ? storeApi.products.create(toInput(draft)) : storeApi.products.update(id, toInput(draft)),
+      isNew ? storeApi.products.create(toInput(draft)) : storeApi.products.update(id, toInput(draft, product.data)),
     onSuccess: (p) => {
       toast.success(isNew ? 'Product created (draft)' : 'Product saved');
       saved();
