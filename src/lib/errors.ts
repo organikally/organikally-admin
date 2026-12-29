@@ -22,7 +22,8 @@ const GENERIC_DETAILS = new Set([
   'unsupported media type',
 ]);
 
-const FIELD_LABELS: Record<string, string> = {
+/** Plain names of record fields, shared by error messages and the audit trail. */
+export const FIELD_LABELS: Record<string, string> = {
   amount_paise: 'Amount',
   expected_amount_paise: 'Confirmed amount',
   reason: 'Reason',
@@ -68,6 +69,27 @@ const FIELD_LABELS: Record<string, string> = {
   grievance_designation: 'Grievance officer designation',
   grievance_email: 'Grievance officer email',
   grievance_phone: 'Grievance officer phone',
+  // field sales: catalog items, outlets, territories, routes, visits
+  mrp: 'MRP',
+  ptr: 'Price to retailer',
+  ptd: 'Price to distributor',
+  moq: 'Minimum order quantity',
+  gst_rate: 'GST rate',
+  rep_id: 'Sales rep ID',
+  assigned_rep_id: 'Sales rep ID',
+  asm_id: 'Area manager ID',
+  parent_id: 'Parent territory ID',
+  assigned_user_ids: 'Staff IDs',
+  outlet_ids: 'Outlet IDs, in visiting order',
+  day_of_week: 'Visit day',
+  cycle: 'How often',
+  geofence_radius_m: 'Check-in distance allowed (metres)',
+  distance_m: 'Distance from the shop (metres)',
+  duration_min: 'Time spent (minutes)',
+  in_fence: 'At the shop',
+  is_mock: 'Fake phone location',
+  accuracy: 'Location accuracy (metres)',
+  demoed_sku_ids: 'IDs of items shown',
 };
 
 export function fieldLabel(field: string): string {

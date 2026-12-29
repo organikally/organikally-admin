@@ -10,14 +10,13 @@ import type { Column } from '@/components/ui/DataTable';
 import { Modal } from '@/components/ui/Modal';
 import { Pill } from '@/components/ui/StatusPill';
 import { FilterBar, SearchInput, Select } from '@/components/ui/Filters';
+import { WEEKDAYS } from '@/lib/dates';
 import { errorMessage } from '@/lib/errors';
 import { useToast } from '@/components/ui/Toast';
 import { useDebounced } from '@/lib/useDebounced';
 import type { Outlet, Route as RouteModel } from '@/api/types';
 
-// Backend PJP days follow Python's weekday(): Monday = 0 .. Sunday = 6.
-const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const dayLabel = (d?: number | null) => (d != null && DAYS[d]) || 'Unscheduled';
+const dayLabel = (d?: number | null) => (d != null && WEEKDAYS[d]) || 'Unscheduled';
 
 interface RouteDraft {
   name: string;
@@ -216,7 +215,7 @@ export function RoutesPage() {
             <Select
               value={dayFilter}
               onChange={setDayFilter}
-              options={DAYS.map((d, i) => ({ value: String(i), label: d }))}
+              options={WEEKDAYS.map((d, i) => ({ value: String(i), label: d }))}
               placeholder="All days"
             />
           </FilterBar>
@@ -295,7 +294,7 @@ export function RoutesPage() {
               }
             >
               <option value="">Unscheduled</option>
-              {DAYS.map((d, i) => (
+              {WEEKDAYS.map((d, i) => (
                 <option key={d} value={i}>
                   {d}
                 </option>

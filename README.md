@@ -77,7 +77,7 @@ converts), all other amounts converted to paise via `inrToPaise` before send.
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run preview` | Serve the production build |
 | `npm run lint` | ESLint |
-| `npm test` | Unit tests for the pure logic in `src/lib` (`node --test`; needs Node 22.18 or newer, no extra packages) |
+| `npm test` | Unit tests for the logic in `src/lib`, and a few screens drawn from ready-made data (`node --test`; needs Node 22.18 or newer, no extra packages) |
 
 ## Demo accounts (from the seed plan, §9)
 
@@ -117,7 +117,9 @@ scope but never widens it.
 - **Users & Roles** — staff accounts, roles, territory scope.
 - **Territories & Beats** — Region → Area → Beat hierarchy.
 - **Config** — geofence radius, GPS accuracy, credit policy, reason codes, custom outlet fields.
-- **Audit Log** — who-changed-what with before/after diff.
+- **Audit Log** — who-changed-what with before/after diff. Field names come from `FIELD_LABELS` in
+  `src/lib/errors.ts`, record and action names from `src/lib/audit.ts`; a new field, record or action
+  still reads sensibly without a label, so add one only when its own name is jargon.
 - **Guides** (`/guides`, `/guides/:slug`) — video learning (LEARN_CONTRACT §4). Admin-only training
   for this portal (presigned playback URLs, TTL 6h, re-minted on expiry) plus a read-only "Field
   guides" tab that previews the public catalog a rep sees. Search covers title / summary /
@@ -179,5 +181,5 @@ src/
     layout/    AppShell (side nav), PageHeader, route guards, nav config
   lib/         formatters, order lifecycle, money parsing, idempotency keys, error helper, action runner
   pages/       one file per screen
-tests/         node:test unit tests for src/lib (`npm test`)
+tests/         node:test unit tests for src/lib and a few screens (`npm test`)
 ```

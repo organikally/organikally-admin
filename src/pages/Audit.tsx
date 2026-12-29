@@ -12,7 +12,7 @@ import { FilterBar, SearchInput, Select } from '@/components/ui/Filters';
 import { AuditDiff } from '@/components/audit/AuditDiff';
 import { useToast } from '@/components/ui/Toast';
 import { dateTime, fromNow } from '@/lib/format';
-import { auditActionLabel, humanizeKey } from '@/lib/audit';
+import { auditActionLabel, auditEntityLabel, auditEventLabel, auditRoleLabel } from '@/lib/audit';
 import { errorMessage } from '@/lib/errors';
 import { useDebounced } from '@/lib/useDebounced';
 import { downloadBlob } from '@/lib/download';
@@ -37,8 +37,8 @@ const SEED_ACTIONS = [
   'outlet.create', 'outlet.update', 'outlet.approve', 'outlet.reject',
   'order.create', 'order.transition', 'order.cancel', 'order.credit_override',
   'payment.create', 'payment.collect',
-  'sku.create', 'sku.update', 'inventory.create', 'inventory.update',
-  'user.create', 'user.update', 'territory.create', 'route.create',
+  'sku.create', 'sku.update', 'sku.price_change', 'inventory.create', 'inventory.update',
+  'user.create', 'user.update', 'territory.create', 'territory.update', 'route.create', 'route.update',
   'config.update', 'auth.login', 'auth.login_failed', 'auth.logout',
 ];
 
@@ -149,7 +149,7 @@ export function AuditPage() {
       header: 'Actor',
       render: (l) => {
         const name = l.actor_name || l.actor_email || (l.actor_id ? `#${l.actor_id.slice(-6)}` : 'System');
-        const sub = l.actor_role ? humanizeKey(l.actor_role) : l.actor_name ? l.actor_email : null;
+        const sub = l.actor_role ? auditRoleLabel(l.actor_role) : l.actor_name ? l.actor_email : null;
         return (
           <div className="min-w-0 max-w-[200px]">
             <div className="truncate text-xs font-medium text-ink">{name}</div>
@@ -175,7 +175,7 @@ export function AuditPage() {
       render: (l) => (
         <div className="min-w-0 max-w-[260px]">
           <div className="flex items-center gap-1.5">
-            <Pill tone="neutral">{l.entity_type || 'request'}</Pill>
+            <Pill tone="neutral">{auditEntityLabel(l.entity_type)}</Pill>
             {l.entity_id && <span className="tnum text-[11px] text-ink-faint">{l.entity_id.slice(-6)}</span>}
           </div>
           {(l.method || l.path) && (
@@ -268,7 +268,7 @@ export function AuditPage() {
                 setEntity(v);
                 setPage(1);
               }}
-              options={entityOpts.map((e) => ({ value: e, label: e }))}
+              options={entityOpts.map((e) => ({ value: e, label: auditEntityLabel(e) }))}
               placeholder="All entities"
             />
             <Select
@@ -277,7 +277,7 @@ export function AuditPage() {
                 setAction(v);
                 setPage(1);
               }}
-              options={actionOpts.map((a) => ({ value: a, label: a }))}
+              options={actionOpts.map((a) => ({ value: a, label: auditEventLabel(a) }))}
               placeholder="All actions"
             />
             <Select
@@ -334,7 +334,7 @@ export function AuditPage() {
         open={!!detail}
         onClose={() => setDetail(null)}
         size="lg"
-        title={detail ? `${auditActionLabel(detail.action)} · ${detail.entity_type || 'request'}` : ''}
+        title={detail ? `${auditActionLabel(detail.action)} · ${auditEntityLabel(detail.entity_type)}` : ''}
         footer={
           <Button variant="ghost" onClick={() => setDetail(null)}>
             Close
@@ -352,7 +352,7 @@ export function AuditPage() {
 
             <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-chip border border-line bg-surface p-3 text-xs sm:grid-cols-3">
               <Meta label="Actor" value={detail.actor_name || detail.actor_email || detail.actor_id} />
-              <Meta label="Role" value={detail.actor_role ? humanizeKey(detail.actor_role) : '—'} />
+              <Meta label="Role" value={detail.actor_role ? auditRoleLabel(detail.actor_role) : '—'} />
               <Meta label="When" value={dateTime(detail.timestamp ?? detail.created_at)} />
               {detail.actor_email && <Meta label="Email" value={detail.actor_email} />}
               <Meta label="Entity ID" value={detail.entity_id || '—'} />

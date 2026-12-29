@@ -1,8 +1,11 @@
 // Pure logic for the audit-log viewer: humanizing dotted action keys into
 // friendly labels + pill tones, formatting field values sensibly, and computing
 // a field-level before/after diff. No React here — keep it testable.
+import { ROLE_LABELS } from '@/auth/rbac';
+import { WEEKDAYS } from '@/lib/dates';
+import { FIELD_LABELS } from '@/lib/errors';
 import { dateTime, formatPaise, money, num } from '@/lib/format';
-import type { AuditLog, AuditOutcome } from '@/api/types';
+import type { AuditLog, AuditOutcome, Role } from '@/api/types';
 
 // Mirrors the StatusPill `Tone` union (minus `brand`); every value below is a
 // valid <Pill tone> so these can be handed straight to the component.
@@ -26,11 +29,43 @@ const EXPLICIT_LABELS: Record<string, string> = {
   'store.auth.signup': 'Store signup',
 };
 
+// Verbs that need more words than their own name.
+const VERB_LABELS: Record<string, string> = {
+  dedupe_merge: 'matched to one already saved',
+};
+
 export function auditActionLabel(action: string): string {
   if (!action) return 'Unknown';
   if (EXPLICIT_LABELS[action]) return EXPLICIT_LABELS[action];
   const verb = action.split('.').pop() ?? action;
-  return verb.replace(/[_-]+/g, ' ').trim() || action;
+  return VERB_LABELS[verb] ?? (verb.replace(/[_-]+/g, ' ').trim() || action);
+}
+
+// The kinds of record whose own name would not read well. The rest are spelled out from the key.
+const ENTITY_LABELS: Record<string, string> = {
+  sku: 'Catalog item',
+  inventory: 'Stock',
+  user: 'Staff member',
+  config: 'Settings',
+  store_config: 'Store settings',
+};
+
+/** "Store order" for `store_order`. An entry about no record is a plain web request. */
+export function auditEntityLabel(entity?: string | null): string {
+  if (!entity) return 'Request';
+  const words = entity.replace(/[_-]+/g, ' ').trim();
+  return ENTITY_LABELS[entity] ?? words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The action with the record it was done to, "Outlet: update", for a list without a record column. */
+export function auditEventLabel(action: string): string {
+  const dot = action.lastIndexOf('.');
+  if (EXPLICIT_LABELS[action] || dot < 0) return auditActionLabel(action);
+  return `${auditEntityLabel(action.slice(0, dot).replace(/\./g, '_'))}: ${auditActionLabel(action)}`;
+}
+
+export function auditRoleLabel(role: string): string {
+  return ROLE_LABELS[role as Role] ?? humanizeKey(role);
 }
 
 /** "Asha (customer)" and "price change", for a record's history. */
@@ -81,6 +116,9 @@ export function statusTone(code?: number | null): AuditTone {
 const MONEY_KEY =
   /(^|_)(mrp|ptr|ptd|subtotal|balance|outstanding|amount|amt)($|_)|_total$|^total$|unit_price|order_value|credit_limit|line_total|amount_collected/i;
 const DATE_KEY = /(_at$|_date$|^date$|timestamp|expires|due|starts_at|ends_at|seen)/i;
+// Text under these keys is a name for a machine: it is shown exactly as it is stored.
+const EXACT_KEY = /(^|_)(ids?|slug|path|key|uuid|url|email)$|^code$/i;
+const CODE_WORDS = /^[a-z]+(_[a-z]+)+$/;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2})/;
 
 export function formatAuditValue(key: string, value: unknown): string {
@@ -90,25 +128,37 @@ export function formatAuditValue(key: string, value: unknown): string {
     if (!Number.isFinite(value)) return '—';
     if (/_paise$/i.test(key)) return formatPaise(value);
     if (MONEY_KEY.test(key)) return money(value);
+    if (key === 'day_of_week') return WEEKDAYS[value] ?? num(value);
     return num(value);
   }
   if (typeof value === 'string') {
     if (ISO_RE.test(value) && DATE_KEY.test(key)) return dateTime(value);
-    return value;
+    if (key === 'role') return auditRoleLabel(value);
+    // `no_shelf_space` → "no shelf space".
+    return CODE_WORDS.test(value) && !EXACT_KEY.test(key) ? value.replace(/_/g, ' ') : value;
   }
   if (Array.isArray(value)) {
     if (value.length === 0) return '—';
-    if (value.every((v) => v === null || typeof v !== 'object')) {
-      return value.map((v) => (v === null ? '—' : String(v))).join(', ');
-    }
-    return JSON.stringify(value);
+    return value.map((v) => formatAuditValue(key, v)).join(value.some((v) => v && typeof v === 'object') ? '; ' : ', ');
   }
-  if (typeof value === 'object') return JSON.stringify(value);
+  if (typeof value === 'object') return nestedValue(value as Record<string, unknown>);
   return String(value);
 }
 
-// `credit_limit` → "Credit Limit", `assigned_rep_id` → "Assigned Rep ID".
+/** A record inside a record: its filled-in fields by name, or a map point as latitude and longitude. */
+function nestedValue(o: Record<string, unknown>): string {
+  const point = o.type === 'Point' && Array.isArray(o.coordinates) ? o.coordinates : null;
+  if (point?.length === 2) return `${point[1]}, ${point[0]} (latitude, longitude)`;
+  const parts = Object.entries(o)
+    .map(([k, v]) => ({ k, text: formatAuditValue(k, v) }))
+    .filter((p) => p.text !== '—')
+    .map((p) => `${humanizeKey(p.k)}: ${p.text}`);
+  return parts.join(', ') || '—';
+}
+
+// `ptr` → "Price to retailer" when the field has a plain name, else `credit_limit` → "Credit Limit".
 export function humanizeKey(key: string): string {
+  if (FIELD_LABELS[key]) return FIELD_LABELS[key];
   return key
     .replace(/_id$/i, ' ID')
     .replace(/[_.]+/g, ' ')
