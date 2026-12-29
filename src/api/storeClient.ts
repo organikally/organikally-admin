@@ -34,6 +34,7 @@ import type {
   WarehouseBody,
   WarehouseCreated,
 } from './commerceTypes';
+import type { WebsiteContent, WebsiteContentPatch } from './websiteTypes';
 import type {
   HistoryEntry,
   AttentionItem,
@@ -496,15 +497,6 @@ export const storeCustomers = {
     request<CustomerAdmin>(`${P}/customers/${id}/test-buyer`, { method: 'POST', body: { enabled } }),
 };
 
-// ---------- Promotions (store_products_manage, §6.5) ----------
-export const storePromotions = {
-  setHero: (store_product_id: string) =>
-    request<StoreProductAdmin>(`${P}/promotions/hero`, {
-      method: 'POST',
-      body: { store_product_id },
-    }),
-};
-
 // ---------- Settings (store_settings_manage, §6.6) ----------
 export const storeSettings = {
   get: () => request<StoreConfig>(`${P}/settings`),
@@ -772,7 +764,14 @@ export type { OrderSettlement };
 // ---------- Product categories in use (store_products_manage, COMMERCE_API 11.7) ----------
 export const storeCategories = () => request<{ items: StoreCategory[] }>(`${P}/categories`);
 
+// ---------- Website content (store_settings_manage) ----------
+export const storeContent = {
+  get: () => request<WebsiteContent>(`${P}/content`),
+  update: (body: WebsiteContentPatch) => request<WebsiteContent>(`${P}/content`, { method: 'PATCH', body }),
+};
+
 export const storeApi = {
+  content: storeContent,
   /** Who did what to one shop record, newest first. */
   history: (id: string) => request<{ items: HistoryEntry[] }>(`/audit-logs/record/${id}`),
   products: storeProducts,
@@ -791,7 +790,6 @@ export const storeApi = {
   business: storeBusiness,
   coupons: storeCoupons,
   customers: storeCustomers,
-  promotions: storePromotions,
   settings: storeSettings,
   stockAlerts: storeStockAlerts,
   analytics: storeAnalytics,

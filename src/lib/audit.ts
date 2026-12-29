@@ -27,6 +27,8 @@ const EXPLICIT_LABELS: Record<string, string> = {
   'store.auth.logout': 'Store logout',
   'store.auth.register': 'Store signup',
   'store.auth.signup': 'Store signup',
+  'store_content.update': 'Website content changed',
+  'store_product.pack_change': 'Pack size or unit changed',
 };
 
 // Verbs that need more words than their own name.
@@ -48,6 +50,7 @@ const ENTITY_LABELS: Record<string, string> = {
   user: 'Staff member',
   config: 'Settings',
   store_config: 'Store settings',
+  store_content: 'Website content',
 };
 
 /** "Store order" for `store_order`. An entry about no record is a plain web request. */

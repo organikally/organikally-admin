@@ -16,7 +16,7 @@ import {
   ScrollText,
   ShoppingBag,
   TicketPercent,
-  Sparkles,
+  Globe,
   BellRing,
   CookingPot,
   Star,
@@ -166,7 +166,7 @@ export const STORE_NAV: NavGroup[] = [
   {
     heading: 'Merchandising',
     items: [
-      { to: '/store/promotions', label: 'Promotions', icon: Sparkles, caps: ['store_products_manage'] },
+      { to: '/store/website', label: 'Website', icon: Globe, caps: ['store_settings_manage'] },
       { to: '/store/recipes', label: 'Recipes', icon: CookingPot, caps: ['store_products_manage'] },
       { to: '/store/reviews', label: 'Reviews', icon: Star, caps: ['store_products_manage'] },
       { to: '/store/coupons', label: 'Coupons', icon: TicketPercent, caps: ['store_coupons_manage'] },

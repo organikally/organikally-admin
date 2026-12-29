@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { Button, Card, Field } from '@/components/ui/primitives';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
+import { ProductPicker } from '@/components/store/ProductPicker';
 import { Modal } from '@/components/ui/Modal';
 import { Pill } from '@/components/ui/StatusPill';
 import { FilterBar, SearchInput, Select } from '@/components/ui/Filters';
@@ -245,9 +246,16 @@ export function StoreCouponsPage() {
           )}
           {form.applies_to === 'product' && (
             <div className="col-span-2">
-              <Field label="Product IDs" required hint="Comma-separated store_product ids">
-                <input className="input" value={form.product_ids} onChange={(e) => patch('product_ids', e.target.value)} />
-              </Field>
+              <div>
+                <span className="label">
+                  Products <span className="text-danger">*</span>
+                </span>
+                <ProductPicker
+                  by="id"
+                  value={form.product_ids.split(',').map((x) => x.trim()).filter(Boolean)}
+                  onChange={(ids) => patch('product_ids', ids.join(', '))}
+                />
+              </div>
             </div>
           )}
 

@@ -50,7 +50,7 @@ const StoreOrderDetailPage = lazy(() => import('@/pages/store/StoreOrderDetail')
 const StoreCouponsPage = lazy(() => import('@/pages/store/StoreCoupons').then((m) => ({ default: m.StoreCouponsPage })));
 const StoreCustomersPage = lazy(() => import('@/pages/store/StoreCustomers').then((m) => ({ default: m.StoreCustomersPage })));
 const StoreCustomerDetailPage = lazy(() => import('@/pages/store/StoreCustomerDetail').then((m) => ({ default: m.StoreCustomerDetailPage })));
-const StorePromotionsPage = lazy(() => import('@/pages/store/StorePromotions').then((m) => ({ default: m.StorePromotionsPage })));
+const StoreWebsitePage = lazy(() => import('@/pages/store/StoreWebsite').then((m) => ({ default: m.StoreWebsitePage })));
 const StoreSettingsPage = lazy(() => import('@/pages/store/StoreSettings').then((m) => ({ default: m.StoreSettingsPage })));
 const StoreStockAlertsPage = lazy(() => import('@/pages/store/StoreStockAlerts').then((m) => ({ default: m.StoreStockAlertsPage })));
 const StoreMembersPage = lazy(() => import('@/pages/store/StoreMembers').then((m) => ({ default: m.StoreMembersPage })));
@@ -371,13 +371,14 @@ function AuthedRoutes() {
         }
       />
       <Route
-        path="store/promotions"
+        path="store/website"
         element={
-          <RequireCap caps={['store_products_manage']}>
-            <StorePromotionsPage />
+          <RequireCap caps={['store_settings_manage']}>
+            <StoreWebsitePage />
           </RequireCap>
         }
       />
+      <Route path="store/promotions" element={<Navigate to="/store/website" replace />} />
       <Route
         path="store/stock-alerts"
         element={

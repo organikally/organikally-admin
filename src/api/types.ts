@@ -682,6 +682,15 @@ export interface StoreProductAdmin extends BaseDoc {
   sku_name?: string;
   pack_size?: string;
   unit?: string;
+  // What the pack says (shown on the product page)
+  short_name?: string | null;
+  ingredients?: string | null;
+  allergen?: string | null;
+  shelf_life?: string | null;
+  storage?: string | null;
+  nutrition_per?: string | null;
+  nutrition_rows?: { label: string; value: string; sub?: boolean }[] | null;
+  video_url?: string | null;
   // joined from `inventory` at fulfillment_warehouse_id
   qty_available?: number;
   qty_reserved?: number;
@@ -719,6 +728,17 @@ export interface StoreProductInput {
   hsn?: string | null;
   /** 0 to 40, up to two decimals. `0` is a real rate; `null` clears it. */
   gst_rate_percent?: number | null;
+  short_name?: string | null;
+  ingredients?: string | null;
+  allergen?: string | null;
+  shelf_life?: string | null;
+  storage?: string | null;
+  nutrition_per?: string | null;
+  nutrition_rows?: { label: string; value: string; sub: boolean }[];
+  video_url?: string | null;
+  /** Printed on the stock item. Changing a saved product only. */
+  pack_size?: string;
+  unit?: string;
 }
 
 export interface StoreProductFlagsInput {

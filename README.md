@@ -26,6 +26,7 @@ npm run dev                # http://localhost:5174
 
 `VITE_API_BASE` defaults to `http://localhost:8000/api/v1` (contract §10).
 `VITE_STORE_ENABLED` (optional, default `true`) hides the Store workspace when set to `false`.
+`VITE_STORE_URL` (optional, default `https://organikaly.com`) is the public website's address, used to preview pictures stored as paths like `/media/a.jpg`.
 
 ## Map (OUTLET_MAP_CONTRACT §2)
 
@@ -151,7 +152,7 @@ scope but never widens it.
   date-and-time box goes through `toLocalInput` / `fromLocalInput` in `src/lib/format.ts`, never by hand.
 - **Customers** — list + detail (profile, addresses, lifetime value, orders) with block/unblock
   (manage cap only).
-- **Promotions** — set the storefront hero and curate the featured rail.
+- **Website** — banners, top strip, home page parts and "Start with these" products, category menu, FAQs, contact links and delivery wording. `/store/promotions` redirects here.
 - **Stock Alerts** — back-in-stock subscriber list.
 - **Store Settings** — shipping flat fee + free-shipping threshold, pincode serviceability,
   fulfillment warehouse, payment and return windows, Razorpay key, kill switch. Only changed fields are
@@ -165,7 +166,7 @@ scope but never widens it.
   §4 model, §6.9 admin DTOs).
 - `http.ts` — fetch core: base URL, bearer auth, error envelope, idempotency keys, 401 handling.
 - `client.ts` — one typed method per Field-Sales endpoint (§4), grouped by module.
-- `storeClient.ts` — `storeApi.{products,orders,coupons,customers,promotions,settings,stockAlerts,
+- `storeClient.ts` — `storeApi.{products,orders,coupons,customers,content,settings,stockAlerts,
   analytics,media}` mirroring STORE_CONTRACT §6, reusing the same `request()`/`newIdempotencyKey()`
   helpers and `Paginated<T>` envelope.
 

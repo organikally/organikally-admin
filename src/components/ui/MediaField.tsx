@@ -5,6 +5,8 @@ import { media } from '@/api/client';
 import { Button, Spinner } from '@/components/ui/primitives';
 import { errorMessage } from '@/lib/errors';
 import { useToast } from '@/components/ui/Toast';
+import { prepareImage } from '@/lib/imageResize';
+import { assetUrl } from '@/lib/websiteContent';
 
 const ACCEPT: Record<Kind, string> = {
   image: 'image/*',
@@ -29,6 +31,7 @@ export function MediaField({
   accept = 'image',
   placeholder = 'Upload a file or paste a URL…',
   disabled,
+  siteUrl,
 }: {
   value: string;
   onChange: (url: string) => void;
@@ -38,12 +41,15 @@ export function MediaField({
   accept?: Kind;
   placeholder?: string;
   disabled?: boolean;
+  /** The website's address. A value like "/media/a.jpg" is a file on the website and is shown from there. */
+  siteUrl?: string;
 }) {
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const upload = useMutation({
-    mutationFn: (file: File) => media.upload(file, kind),
+    // Pictures are made smaller first; a video goes up as it is.
+    mutationFn: async (file: File) => media.upload(await prepareImage(file), kind),
     onSuccess: (res) => {
       onChange(res.url);
       toast.success('Uploaded');
@@ -52,6 +58,7 @@ export function MediaField({
   });
 
   const val = value.trim();
+  const shown = siteUrl ? assetUrl(val, siteUrl) : val;
   const isVideo = VIDEO_EXT.test(val);
 
   return (
@@ -77,7 +84,7 @@ export function MediaField({
         {val && (
           <>
             <a
-              href={val}
+              href={shown}
               target="_blank"
               rel="noreferrer"
               className="shrink-0 text-ink-faint hover:text-ink"
@@ -112,9 +119,9 @@ export function MediaField({
       {val && (
         <div className="overflow-hidden rounded-chip border border-line bg-surface">
           {isVideo ? (
-            <video src={val} controls className="max-h-44 w-full object-contain" />
+            <video src={shown} controls className="max-h-44 w-full object-contain" />
           ) : (
-            <img src={val} alt="" className="max-h-44 w-full object-contain" loading="lazy" />
+            <img src={shown} alt="" className="max-h-44 w-full object-contain" loading="lazy" />
           )}
         </div>
       )}

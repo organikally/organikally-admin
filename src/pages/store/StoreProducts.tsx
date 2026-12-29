@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Star, Sparkles } from 'lucide-react';
+import { Plus, Star } from 'lucide-react';
 import { storeApi } from '@/api/storeClient';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button, Card } from '@/components/ui/primitives';
@@ -77,11 +77,6 @@ export function StoreProductsPage() {
       header: 'Merchandising',
       render: (p) => (
         <div className="flex flex-wrap items-center gap-1">
-          {p.is_hero && (
-            <Pill tone="brand">
-              <Sparkles className="h-3 w-3" strokeWidth={2} /> hero
-            </Pill>
-          )}
           {p.featured && (
             <Pill tone="warning">
               <Star className="h-3 w-3" strokeWidth={2} /> featured

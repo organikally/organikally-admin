@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Upload, Trash2, Star, ImagePlus } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Upload, Trash2, Star, ImagePlus } from 'lucide-react';
 import { storeApi } from '@/api/storeClient';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button, Card, CardHeader, ErrorState, Field, LoadingState, Spinner } from '@/components/ui/primitives';
@@ -12,8 +12,11 @@ import { RecordHistory } from '@/components/audit/RecordHistory';
 import { errorMessage } from '@/lib/errors';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { useToast } from '@/components/ui/Toast';
+import { prepareImage } from '@/lib/imageResize';
 import { checkGstRate, checkHsn } from '@/lib/tax';
 import { weightProblem } from '@/lib/commerce';
+import { cleanNutritionRows, nutritionProblem, moveItem, removeAt } from '@/lib/websiteContent';
+import type { NutritionDraft } from '@/lib/websiteContent';
 import { StockItemDialog } from '@/components/store/StockDialogs';
 import { Plus } from 'lucide-react';
 import type { StoreProductAdmin, StoreProductInput } from '@/api/types';
@@ -40,6 +43,16 @@ interface ProductDraft {
   hsn: string;
   gst_rate: string;
   weight_grams: string;
+  short_name: string;
+  pack_size: string;
+  unit: string;
+  ingredients: string;
+  allergen: string;
+  shelf_life: string;
+  storage: string;
+  nutrition_per: string;
+  nutrition_rows: NutritionDraft[];
+  video_url: string;
 }
 
 const EMPTY: ProductDraft = {
@@ -64,6 +77,16 @@ const EMPTY: ProductDraft = {
   hsn: '',
   gst_rate: '',
   weight_grams: '',
+  short_name: '',
+  pack_size: '',
+  unit: '',
+  ingredients: '',
+  allergen: '',
+  shelf_life: '',
+  storage: '',
+  nutrition_per: '',
+  nutrition_rows: [],
+  video_url: '',
 };
 
 function toDraft(p: StoreProductAdmin): ProductDraft {
@@ -94,6 +117,16 @@ function toDraft(p: StoreProductAdmin): ProductDraft {
     hsn: p.hsn ?? '',
     gst_rate: p.gst_rate_percent != null ? String(p.gst_rate_percent) : '',
     weight_grams: p.weight_grams != null ? String(p.weight_grams) : '',
+    short_name: p.short_name ?? '',
+    pack_size: p.pack_size ?? '',
+    unit: p.unit ?? '',
+    ingredients: p.ingredients ?? '',
+    allergen: p.allergen ?? '',
+    shelf_life: p.shelf_life ?? '',
+    storage: p.storage ?? '',
+    nutrition_per: p.nutrition_per ?? '',
+    nutrition_rows: (p.nutrition_rows ?? []).map((r) => ({ label: r.label, value: r.value, sub: !!r.sub })),
+    video_url: p.video_url ?? '',
   };
 }
 
@@ -122,6 +155,20 @@ function toInput(d: ProductDraft, saved?: StoreProductAdmin): StoreProductInput 
     gst_rate_percent: checkGstRate(d.gst_rate).value,
     // Optional: blank clears it. A product without a weight is flagged, never blocked.
     weight_grams: d.weight_grams.trim() === '' ? null : Number(d.weight_grams),
+    // A blank text clears it on a saved product. On a new one there is nothing to clear.
+    short_name: d.short_name.trim() || (saved ? null : undefined),
+    ingredients: d.ingredients.trim() || (saved ? null : undefined),
+    allergen: d.allergen.trim() || (saved ? null : undefined),
+    shelf_life: d.shelf_life.trim() || (saved ? null : undefined),
+    storage: d.storage.trim() || (saved ? null : undefined),
+    video_url: d.video_url.trim() || (saved ? null : undefined),
+    // Empty nutrition table = leave the figures the website already has. It is never wiped from here.
+    ...(cleanNutritionRows(d.nutrition_rows).length > 0
+      ? { nutrition_per: d.nutrition_per.trim(), nutrition_rows: cleanNutritionRows(d.nutrition_rows) }
+      : {}),
+    // Pack size and unit are printed on the stock item: sent only for a saved product, and only when changed.
+    ...(saved && d.pack_size.trim() && d.pack_size.trim() !== (saved.pack_size ?? '') ? { pack_size: d.pack_size.trim() } : {}),
+    ...(saved && d.unit.trim() && d.unit.trim() !== (saved.unit ?? '') ? { unit: d.unit.trim() } : {}),
   };
 }
 
@@ -197,6 +244,7 @@ export function StoreProductEditorPage() {
   const p = product.data;
   const hsnCheck = checkHsn(draft.hsn);
   const rateCheck = checkGstRate(draft.gst_rate);
+  const nutritionError = nutritionProblem(draft.nutrition_rows, draft.nutrition_per);
   const weightError = weightProblem(draft.weight_grams, 1, 50000, { allowBlank: true });
   const valid =
     draft.sku_id.trim() &&
@@ -206,7 +254,8 @@ export function StoreProductEditorPage() {
     Number(draft.price) >= 0 &&
     hsnCheck.ok &&
     rateCheck.ok &&
-    !weightError;
+    !weightError &&
+    !nutritionError;
 
   return (
     <div>
@@ -250,9 +299,10 @@ export function StoreProductEditorPage() {
           </span>
           <Meta label="SKU" value={p.sku_code ?? p.sku_id.slice(-6)} />
           <Meta label="Pack" value={p.pack_size ?? '—'} />
-          <Meta label="Available" value={num(p.qty_available ?? 0)} />
-          <Meta label="Reserved" value={num(p.qty_reserved ?? 0)} />
-          <Meta label="Sellable" value={num(p.sellable_qty ?? 0)} />
+          <Meta label="In stock" value={num(p.qty_available ?? 0)} />
+          <Meta label="Held for unpaid orders" value={num(p.qty_reserved ?? 0)} />
+          <Meta label="Can be sold" value={num(p.sellable_qty ?? 0)} />
+          <Link className="text-gold-ink underline" to="/store/stock">Receive or adjust stock</Link>
           <Meta label="List price" value={formatPaise(p.price_paise)} />
           <span className="flex items-center gap-2">
             <span className="text-ink-faint">Weight</span>
@@ -305,6 +355,17 @@ export function StoreProductEditorPage() {
                   ))}
                 </datalist>
               </Field>
+              <Field label="Card name" hint="Short name on product cards. Packs with the same card name are offered as sizes of one product.">
+                <input className="input" maxLength={40} value={draft.short_name} onChange={(e) => patch('short_name', e.target.value)} />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Pack size" hint={isNew ? 'Set from the stock item. Change it here after saving.' : 'Like 1 L or 500 g. Also changes the stock item.'}>
+                  <input className="input" maxLength={20} disabled={isNew} value={draft.pack_size} onChange={(e) => patch('pack_size', e.target.value)} />
+                </Field>
+                <Field label="Unit" hint={isNew ? undefined : 'Like bottle or pouch.'}>
+                  <input className="input" maxLength={20} disabled={isNew} value={draft.unit} onChange={(e) => patch('unit', e.target.value)} />
+                </Field>
+              </div>
               <div className="col-span-2">
                 <Field label="Subtitle" hint="Short tagline shown under the name">
                   <input className="input" value={draft.subtitle} onChange={(e) => patch('subtitle', e.target.value)} />
@@ -313,6 +374,43 @@ export function StoreProductEditorPage() {
               <div className="col-span-2">
                 <Field label="Description" required hint="Long copy (markdown/plain) for the PDP">
                   <textarea className="input h-32 py-2" value={draft.description} onChange={(e) => patch('description', e.target.value)} />
+                </Field>
+              </div>
+            </div>
+          </Card>
+
+          {/* What the pack says */}
+          <Card>
+            <CardHeader title="What the pack says" subtitle="Shown on the product page. Copy these from the pack label." />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <Field label="Ingredients" hint="Up to 1000 letters.">
+                  <textarea className="input h-20 py-2" maxLength={1000} value={draft.ingredients} onChange={(e) => patch('ingredients', e.target.value)} />
+                </Field>
+              </div>
+              <div className="col-span-2">
+                <Field label="Allergen information" hint="Like Contains mustard. Made in a unit that also handles nuts.">
+                  <input className="input" maxLength={300} value={draft.allergen} onChange={(e) => patch('allergen', e.target.value)} />
+                </Field>
+              </div>
+              <Field label="Shelf life" hint="Like 12 months from packing.">
+                <input className="input" maxLength={120} value={draft.shelf_life} onChange={(e) => patch('shelf_life', e.target.value)} />
+              </Field>
+              <Field label="How to store">
+                <input className="input" maxLength={300} value={draft.storage} onChange={(e) => patch('storage', e.target.value)} />
+              </Field>
+              <div className="col-span-2">
+                <NutritionEditor
+                  per={draft.nutrition_per}
+                  rows={draft.nutrition_rows}
+                  problem={nutritionError}
+                  onPer={(v) => patch('nutrition_per', v)}
+                  onRows={(v) => patch('nutrition_rows', v)}
+                />
+              </div>
+              <div className="col-span-2">
+                <Field label="Product video (optional)" hint="A short film for the product page. Upload one or paste an address. Use the cross to remove it.">
+                  <MediaField accept="video" kind="store_product" value={draft.video_url} onChange={(v) => patch('video_url', v)} />
                 </Field>
               </div>
             </div>
@@ -475,7 +573,7 @@ export function StoreProductEditorPage() {
             <Card>
               <CardHeader title="Merchandising" />
               <p className="text-sm text-ink-faint">
-                Featured / hero / badges and sort order become available once the draft is created.
+                Featured, badges and sort order become available once the draft is created.
               </p>
             </Card>
           ) : (
@@ -552,7 +650,6 @@ function MerchandisingCard({ product }: { product: StoreProductAdmin }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [featured, setFeatured] = useState(product.featured);
-  const [isHero, setIsHero] = useState(product.is_hero);
   const [badges, setBadges] = useState((product.badges ?? []).join(', '));
   const [sortOrder, setSortOrder] = useState(String(product.sort_order ?? 0));
 
@@ -561,16 +658,14 @@ function MerchandisingCard({ product }: { product: StoreProductAdmin }) {
   const savedOrder = String(product.sort_order ?? 0);
   useEffect(() => {
     setFeatured(product.featured);
-    setIsHero(product.is_hero);
     setBadges(savedBadges);
     setSortOrder(savedOrder);
-  }, [product.featured, product.is_hero, savedBadges, savedOrder]);
+  }, [product.featured, savedBadges, savedOrder]);
 
   const save = useMutation({
     mutationFn: () =>
       storeApi.products.flags(product.id, {
         featured,
-        is_hero: isHero,
         badges: badges.split(',').map((b) => b.trim()).filter(Boolean),
         sort_order: Number(sortOrder) || 0,
       }),
@@ -587,15 +682,11 @@ function MerchandisingCard({ product }: { product: StoreProductAdmin }) {
       <CardHeader title="Merchandising" action={<Star className="h-4 w-4 text-gold-ink" strokeWidth={1.5} />} />
       <div className="space-y-3">
         <label className="flex items-center justify-between text-sm">
-          <span>Featured rail</span>
-          <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
-        </label>
-        <label className="flex items-center justify-between text-sm">
           <span>
-            Storefront hero
-            <span className="ml-1 text-xs text-ink-faint">(clears it on all others)</span>
+            Featured
+            <span className="block text-xs text-ink-faint">Shown first in the shop's default order</span>
           </span>
-          <input type="checkbox" checked={isHero} onChange={(e) => setIsHero(e.target.checked)} />
+          <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
         </label>
         <Field label="Badges" hint="Comma-separated, e.g. Cold-pressed, Bestseller">
           <input className="input" value={badges} onChange={(e) => setBadges(e.target.value)} />
@@ -633,7 +724,7 @@ function ImageManager({
     mutationFn: async (files: File[]) => {
       const urls: string[] = [];
       for (const f of files) {
-        const res = await storeApi.media.upload(f, 'store_product');
+        const res = await storeApi.media.upload(await prepareImage(f), 'store_product');
         urls.push(res.url);
       }
       return urls;
@@ -666,7 +757,7 @@ function ImageManager({
     <Card>
       <CardHeader
         title="Images"
-        subtitle="First image is the primary / card image. OG image falls back to it."
+        subtitle="The first picture is the main one, shown on cards. Move pictures left or right to change the order."
         action={
           <Button variant="ghost" className="h-8 px-2.5" disabled={upload.isPending} onClick={() => fileRef.current?.click()}>
             {upload.isPending ? <Spinner /> : <Upload className="h-4 w-4" strokeWidth={1.5} />}
@@ -702,7 +793,23 @@ function ImageManager({
                   primary
                 </span>
               )}
-              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-ink/70 px-1.5 py-1 opacity-0 transition-opacity group-hover:opacity-100">
+              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-ink/70 px-1.5 py-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                <button
+                  className="text-paper hover:text-gold disabled:opacity-30"
+                  disabled={i === 0}
+                  onClick={() => onImages(moveItem(images, i, -1))}
+                  aria-label="Move left"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+                </button>
+                <button
+                  className="text-paper hover:text-gold disabled:opacity-30"
+                  disabled={i === images.length - 1}
+                  onClick={() => onImages(moveItem(images, i, 1))}
+                  aria-label="Move right"
+                >
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                </button>
                 <button
                   className="text-[10px] font-semibold text-paper hover:underline disabled:opacity-40"
                   disabled={i === 0}
@@ -738,5 +845,80 @@ function ImageManager({
         </Field>
       </div>
     </Card>
+  );
+}
+
+
+// ---- Nutrition table: "per" line and rows; a row can sit under the line above it ----
+function NutritionEditor({
+  per,
+  rows,
+  problem,
+  onPer,
+  onRows,
+}: {
+  per: string;
+  rows: NutritionDraft[];
+  problem: string;
+  onPer: (v: string) => void;
+  onRows: (rows: NutritionDraft[]) => void;
+}) {
+  function patchRow(i: number, part: Partial<NutritionDraft>) {
+    onRows(rows.map((r, idx) => (idx === i ? { ...r, ...part } : r)));
+  }
+  return (
+    <div className="rounded-chip border border-line p-3">
+      <div className="mb-2 text-sm font-medium">Nutrition table</div>
+      <p className="mb-3 text-xs text-ink-faint">
+        Leave it empty to keep the figures the website already has. Once you add rows, they replace those figures.
+      </p>
+      <div className="mb-3 max-w-xs">
+        <Field label="Figures are per" hint="Like 100 g.">
+          <input className="input" maxLength={30} value={per} onChange={(e) => onPer(e.target.value)} />
+        </Field>
+      </div>
+      <div className="space-y-2">
+        {rows.map((r, i) => (
+          <div key={i} className="flex flex-wrap items-center gap-2">
+            <input
+              className={`input min-w-0 flex-1 basis-40 ${r.sub ? 'ml-4' : ''}`}
+              aria-label="Name"
+              placeholder="Energy"
+              maxLength={60}
+              value={r.label}
+              onChange={(e) => patchRow(i, { label: e.target.value })}
+            />
+            <input
+              className="input w-28 shrink-0"
+              aria-label="Figure"
+              placeholder="900 kcal"
+              maxLength={30}
+              value={r.value}
+              onChange={(e) => patchRow(i, { value: e.target.value })}
+            />
+            <label className="flex min-h-10 items-center gap-1.5 text-xs text-ink-muted">
+              <input type="checkbox" className="h-4 w-4" checked={r.sub} onChange={(e) => patchRow(i, { sub: e.target.checked })} />
+              Part of the line above
+            </label>
+            <button type="button" className="p-1 text-ink-faint hover:text-ink disabled:opacity-30" disabled={i === 0} aria-label="Move up" onClick={() => onRows(moveItem(rows, i, -1))}>
+              <ArrowUp className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+            <button type="button" className="p-1 text-ink-faint hover:text-ink disabled:opacity-30" disabled={i === rows.length - 1} aria-label="Move down" onClick={() => onRows(moveItem(rows, i, 1))}>
+              <ArrowDown className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+            <button type="button" className="p-1 text-ink-faint hover:text-danger" aria-label="Remove row" onClick={() => onRows(removeAt(rows, i))}>
+              <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <Button variant="secondary" className="h-8 px-2.5" disabled={rows.length >= 40} onClick={() => onRows([...rows, { label: '', value: '', sub: false }])}>
+          <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+          Add a row
+        </Button>
+        {problem && <span className="text-xs text-danger">{problem}</span>}
+      </div>
+    </div>
   );
 }
