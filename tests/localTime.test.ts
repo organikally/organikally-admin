@@ -50,7 +50,7 @@ test('a date box shows the server moment on this device clock, and gives the sam
   });
 });
 
-test('a changed date is sent as typed, and a cleared or unreadable one is sent as nothing', () => {
+test('a changed date is sent as typed, and a cleared one is sent as nothing', () => {
   inZones((zone) => {
     const c = coupon({ starts_at: '2026-12-29T18:30:42' });
     const typed = couponToInput({ ...couponToForm(c), starts_at: '2027-01-05T10:15' }, c);
@@ -60,7 +60,12 @@ test('a changed date is sent as typed, and a cleared or unreadable one is sent a
   });
   assert.equal(toLocalInput(null), '');
   assert.equal(toLocalInput('not a date'), '');
-  assert.equal(fromLocalInput('not a date'), null);
+});
+
+test('a mistyped year stops the save instead of leaving a coupon that never ends', () => {
+  // Browsers let a person type a year of up to six digits.
+  assert.throws(() => couponToInput({ ...EMPTY_COUPON, ends_at: '20261-01-05T10:15' }), /year/);
+  assert.throws(() => fromLocalInput('20261-01-05T10:15', '2026-12-29T18:30:00'), /year/);
 });
 
 test('no screen cuts or converts a date by hand for a date-and-time box', () => {

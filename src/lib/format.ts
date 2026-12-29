@@ -73,11 +73,14 @@ export function toLocalInput(iso?: string | null): string {
  * What was typed in a `datetime-local` box, as the moment to send to the server. Blank sends null.
  * `loaded` is the server time the box was filled from: a box nobody changed sends that exact
  * moment back, seconds included, which the box itself does not show.
+ * A date that cannot be read (browsers accept a year of six digits) stops the save: sent as
+ * null it would quietly remove the date, and a coupon would then never end.
  */
 export function fromLocalInput(value: string, loaded?: string | null): string | null {
   if (!value) return null;
   const d = loaded && value === toLocalInput(loaded) ? serverTime(loaded) : new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  if (Number.isNaN(d.getTime())) throw new Error('One of the dates cannot be read. Check that its year has 4 digits.');
+  return d.toISOString();
 }
 
 export function dateShort(iso?: string | null): string {
