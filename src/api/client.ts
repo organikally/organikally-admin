@@ -55,6 +55,8 @@ export interface UserInput {
   manager_id?: string | null;
   status?: 'active' | 'disabled';
   password?: string;
+  /** Only an admin or super admin may send this. null = everything. */
+  store_caps?: string[] | null;
 }
 
 export const users = {

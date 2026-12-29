@@ -37,6 +37,9 @@ import {
   ShieldCheck,
   Landmark,
   Truck,
+  Tags,
+  FileSpreadsheet,
+  Megaphone,
 } from 'lucide-react';
 import type { Capability } from '@/auth/rbac';
 
@@ -144,6 +147,7 @@ export const STORE_NAV: NavGroup[] = [
       { to: '/store/returns', label: 'Returns', icon: Undo2, caps: ['store_orders_manage'] },
       { to: '/store/products', label: 'Products', icon: ShoppingBag, caps: ['store_products_manage'] },
       { to: '/store/stock', label: 'Stock', icon: Warehouse, caps: ['store_products_manage'] },
+      { to: '/store/bulk', label: 'Bulk update', icon: FileSpreadsheet, caps: ['store_bulk_manage'] },
     ],
   },
   {
@@ -170,6 +174,8 @@ export const STORE_NAV: NavGroup[] = [
       { to: '/store/recipes', label: 'Recipes', icon: CookingPot, caps: ['store_products_manage'] },
       { to: '/store/reviews', label: 'Reviews', icon: Star, caps: ['store_products_manage'] },
       { to: '/store/coupons', label: 'Coupons', icon: TicketPercent, caps: ['store_coupons_manage'] },
+      { to: '/store/offers', label: 'Offers', icon: Tags, caps: ['store_coupons_manage'] },
+      { to: '/store/marketing', label: 'Marketing', icon: Megaphone, caps: ['store_marketing_manage'] },
       {
         to: '/store/stock-alerts',
         label: 'Stock Alerts',

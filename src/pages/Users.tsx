@@ -15,7 +15,7 @@ import { FilterBar, SearchInput, Select } from '@/components/ui/Filters';
 import { errorMessage } from '@/lib/errors';
 import { useToast } from '@/components/ui/Toast';
 import { useDebounced } from '@/lib/useDebounced';
-import { ROLE_LABELS, roleLabel } from '@/auth/rbac';
+import { permissionsSummary, ROLE_LABELS, roleLabel, STORE_PERMISSION_CAPS, STORE_PERMISSION_LABELS, storeCapsToSend } from '@/auth/rbac';
 import { useAuth } from '@/auth/AuthContext';
 import type { Role, User } from '@/api/types';
 
@@ -53,6 +53,8 @@ export function UsersPage() {
   const [editing, setEditing] = useState<User | null>(null);
   const [draft, setDraft] = useState<UserInput>(EMPTY);
   const [open, setOpen] = useState(false);
+  // The boxes for a store manager. All ticked means "Everything".
+  const [ticked, setTicked] = useState<string[]>(STORE_PERMISSION_CAPS);
 
   const terrQuery = useQuery({ queryKey: ['territories'], queryFn: () => territories.list() });
   const query = useQuery({
@@ -67,7 +69,11 @@ export function UsersPage() {
   });
 
   const save = useMutation({
-    mutationFn: () => (editing ? users.update(editing.id, stripPassword(draft)) : users.create(draft)),
+    mutationFn: () => {
+      // Only a store manager has these boxes; the server ignores them for every other role.
+      const body: UserInput = draft.role === 'store_manager' ? { ...draft, store_caps: storeCapsToSend(ticked) } : draft;
+      return editing ? users.update(editing.id, stripPassword(body)) : users.create(body);
+    },
     onSuccess: () => {
       toast.success(editing ? 'User updated' : 'User created');
       setOpen(false);
@@ -79,6 +85,7 @@ export function UsersPage() {
   function openCreate() {
     setEditing(null);
     setDraft(EMPTY);
+    setTicked(STORE_PERMISSION_CAPS);
     setOpen(true);
   }
   function openEdit(u: User) {
@@ -92,6 +99,7 @@ export function UsersPage() {
       manager_id: u.manager_id ?? null,
       status: u.status,
     });
+    setTicked(Array.isArray(u.store_caps) ? u.store_caps : STORE_PERMISSION_CAPS);
     setOpen(true);
   }
 
@@ -109,7 +117,18 @@ export function UsersPage() {
         </div>
       ),
     },
-    { key: 'role', header: 'Role', render: (u) => <Pill tone="neutral">{roleLabel(u.role)}</Pill> },
+    {
+      key: 'role',
+      header: 'Role',
+      render: (u) => (
+        <div>
+          <Pill tone="neutral">{roleLabel(u.role)}</Pill>
+          {u.role === 'store_manager' && (
+            <div className="mt-1 max-w-[22rem] text-xs text-ink-faint">Can use: {permissionsSummary(u.store_caps)}</div>
+          )}
+        </div>
+      ),
+    },
     { key: 'phone', header: 'Phone', render: (u) => u.phone ?? '-' },
     {
       key: 'terr',
@@ -250,7 +269,7 @@ export function UsersPage() {
           </>
         }
       >
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Name" required>
             <input className="input" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </Field>
@@ -295,7 +314,35 @@ export function UsersPage() {
               />
             </Field>
           )}
-          <div className="col-span-2">
+          {draft.role === 'store_manager' && (
+            <div className="sm:col-span-2">
+              <span className="label">What this store manager can use</span>
+              <div className="space-y-1 rounded-chip border border-line p-2">
+                {STORE_PERMISSION_LABELS.map((p) => (
+                  <label key={p.cap} className="flex min-h-9 items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={ticked.includes(p.cap)}
+                      onChange={(e) => setTicked(e.target.checked ? [...ticked, p.cap] : ticked.filter((x) => x !== p.cap))}
+                    />
+                    <span>
+                      {p.label}
+                      <span className="block text-xs text-ink-faint">{p.hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-ink-faint">
+                {storeCapsToSend(ticked) === null
+                  ? 'Everything: all of the above, including anything added later.'
+                  : ticked.length === 0
+                    ? 'Nothing ticked: this person can sign in but cannot use the store.'
+                    : 'Only the ticked parts. Screens they cannot use are hidden from their menu.'}
+              </p>
+            </div>
+          )}
+          <div className="sm:col-span-2">
             <Field label="Territories" hint="Leave empty for tenant-wide roles (finance / warehouse / admin)">
               <div className="max-h-36 space-y-1 overflow-y-auto rounded-chip border border-line p-2">
                 {(terrQuery.data?.items ?? []).map((t) => (

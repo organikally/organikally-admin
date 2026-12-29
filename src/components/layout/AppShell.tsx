@@ -9,13 +9,12 @@ import { SignOutEverywhereDialog } from './SignOutEverywhereDialog';
 import { NAV, STORE_NAV } from './nav';
 import type { NavGroup } from './nav';
 import { useAuth } from '@/auth/AuthContext';
-import { can, roleLabel, hasFieldAccess, hasStoreAccess, storeHomePath } from '@/auth/rbac';
+import { roleLabel, hasFieldAccess, hasStoreAccess, storeHomePath } from '@/auth/rbac';
 import { useAttentionQueue } from '@/lib/useAttentionQueue';
-import type { Capability, Workspace } from '@/auth/rbac';
-import type { Role } from '@/api/types';
+import type { Workspace } from '@/auth/rbac';
 
 export function AppShell() {
-  const { user, logout } = useAuth();
+  const { user, logout, can: userCan } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
@@ -42,7 +41,7 @@ export function AppShell() {
     .map((g) => ({
       ...g,
       items: g.items.filter(
-        (i) => !i.caps || i.caps.some((c) => user && roleHasCap(user.role, c)),
+        (i) => !i.caps || i.caps.some((c) => user && userCan(c)),
       ),
     }))
     .filter((g) => g.items.length > 0);
@@ -331,8 +330,4 @@ function initials(name?: string): string {
     .slice(0, 2)
     .join('')
     .toUpperCase();
-}
-
-function roleHasCap(role: Role, cap: Capability): boolean {
-  return can(role, cap);
 }

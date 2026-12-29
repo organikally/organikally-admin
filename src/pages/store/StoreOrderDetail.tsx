@@ -459,6 +459,9 @@ export function StoreOrderDetailPage() {
                 {o.coupon_discount_paise > 0 && (
                   <TotalRow label={`Coupon${o.coupon_code ? ` (${o.coupon_code})` : ''}`} paise={-o.coupon_discount_paise} />
                 )}
+                {(o.offer_discount_paise ?? 0) > 0 && (
+                  <TotalRow label={`Offer${o.offer_name ? ` (${o.offer_name})` : ''}`} paise={-(o.offer_discount_paise ?? 0)} />
+                )}
                 {(o.member_discount_paise ?? 0) > 0 && <TotalRow label="Member discount" paise={-(o.member_discount_paise ?? 0)} />}
                 {(o.coin_discount_paise ?? 0) > 0 && (
                   <TotalRow label={`Coins (${o.coins_redeemed ?? 0})`} paise={-(o.coin_discount_paise ?? 0)} />
@@ -772,6 +775,13 @@ export function StoreOrderDetailPage() {
               </div>
             </div>
           </Card>
+
+          {o.customer_note && (
+            <Card>
+              <CardHeader title="Note from the customer" subtitle="Typed at checkout. It is on the packing slip, not on the invoice." />
+              <p className="whitespace-pre-wrap break-words text-sm text-ink">{o.customer_note}</p>
+            </Card>
+          )}
 
           {o.notes && (
             <Card>

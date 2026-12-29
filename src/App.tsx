@@ -77,6 +77,9 @@ const CourierSlipPage = lazy(() => import('@/pages/store/StorePrint').then((m) =
 const PackingSlipPage = lazy(() => import('@/pages/store/StorePrint').then((m) => ({ default: m.PackingSlipPage })));
 const LabelPage = lazy(() => import('@/pages/store/StorePrint').then((m) => ({ default: m.LabelPage })));
 const PickListPage = lazy(() => import('@/pages/store/StorePrint').then((m) => ({ default: m.PickListPage })));
+const StoreOffersPage = lazy(() => import('@/pages/store/StoreOffers').then((m) => ({ default: m.StoreOffersPage })));
+const StoreBulkPage = lazy(() => import('@/pages/store/StoreBulk').then((m) => ({ default: m.StoreBulkPage })));
+const StoreMarketingPage = lazy(() => import('@/pages/store/StoreMarketing').then((m) => ({ default: m.StoreMarketingPage })));
 const StorePushCampaignsPage = lazy(() => import('@/pages/store/StorePushCampaigns').then((m) => ({ default: m.StorePushCampaignsPage })));
 
 export default function App() {
@@ -351,6 +354,30 @@ function AuthedRoutes() {
         element={
           <RequireCap caps={['store_coupons_manage']}>
             <StoreCouponsPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/offers"
+        element={
+          <RequireCap caps={['store_coupons_manage']}>
+            <StoreOffersPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/bulk"
+        element={
+          <RequireCap caps={['store_bulk_manage']}>
+            <StoreBulkPage />
+          </RequireCap>
+        }
+      />
+      <Route
+        path="store/marketing"
+        element={
+          <RequireCap caps={['store_marketing_manage']}>
+            <StoreMarketingPage />
           </RequireCap>
         }
       />

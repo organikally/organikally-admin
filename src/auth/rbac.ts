@@ -34,6 +34,10 @@ export type Capability =
   | 'store_customers_manage'
   | 'store_settings_manage'
   | 'store_analytics_view'
+  // Bulk price and stock upload, and everything that talks to shoppers outside an order
+  // (newsletters, cart reminders, email wording, visitor tracking).
+  | 'store_bulk_manage'
+  | 'store_marketing_manage'
   // Account deletions and data copies (COMMERCE_API 11.4). The server lets only a store
   // manager and a super admin in: a plain admin gets a 403, so the screen is hidden from it.
   | 'store_privacy_manage';
@@ -64,6 +68,8 @@ export const STORE_CAPS: Capability[] = [
   'store_customers_manage',
   'store_settings_manage',
   'store_analytics_view',
+  'store_bulk_manage',
+  'store_marketing_manage',
 ];
 
 const MATRIX: Record<Role, Capability[]> = {
@@ -102,6 +108,8 @@ const MATRIX: Record<Role, Capability[]> = {
     'store_customers_manage',
     'store_settings_manage',
     'store_analytics_view',
+    'store_bulk_manage',
+    'store_marketing_manage',
     'store_privacy_manage',
   ],
   // admin / super_admin span both worlds (§7.3).
@@ -126,6 +134,8 @@ const MATRIX: Record<Role, Capability[]> = {
     'store_customers_manage',
     'store_settings_manage',
     'store_analytics_view',
+    'store_bulk_manage',
+    'store_marketing_manage',
   ],
   super_admin: [
     // Exclusive to super_admin: manage the admin tier (create / edit / promote
@@ -151,17 +161,70 @@ const MATRIX: Record<Role, Capability[]> = {
     'store_customers_manage',
     'store_settings_manage',
     'store_analytics_view',
+    'store_bulk_manage',
+    'store_marketing_manage',
     'store_privacy_manage',
   ],
 };
 
-export function can(role: Role | undefined, cap: Capability): boolean {
+/**
+ * The store permissions an owner can switch on or off for a store manager, with the words the
+ * screen shows. Privacy requests are not in this list: they follow the role only.
+ */
+export const STORE_PERMISSION_LABELS: { cap: Capability; label: string; hint: string }[] = [
+  { cap: 'store_orders_manage', label: 'Orders and support', hint: 'Orders, shipments, returns, refunds, invoices, support tickets' },
+  { cap: 'store_products_manage', label: 'Products and stock', hint: 'Products, recipes, reviews, stock levels' },
+  { cap: 'store_coupons_manage', label: 'Coupons and offers', hint: 'Discount codes and automatic offers' },
+  { cap: 'store_customers_view', label: 'See customers', hint: 'Customer and member lists' },
+  { cap: 'store_customers_manage', label: 'Change customers', hint: 'Block customers, send app alerts' },
+  { cap: 'store_settings_manage', label: 'Settings and website', hint: 'Store settings, delivery areas, website pages' },
+  { cap: 'store_analytics_view', label: 'Sales reports', hint: 'Store dashboard and reports' },
+  { cap: 'store_bulk_manage', label: 'Bulk price and stock', hint: 'Change many prices and stock counts from one file' },
+  { cap: 'store_marketing_manage', label: 'Emails and tracking', hint: 'Newsletters, cart reminders, email wording, visitor tracking' },
+];
+
+/** The names the server uses for the permissions above, in the same order. */
+export const STORE_PERMISSION_CAPS: Capability[] = STORE_PERMISSION_LABELS.map((p) => p.cap);
+
+/**
+ * Who is asking. `storeCaps` narrows a store manager only: null or missing means everything
+ * their role gives (today's behaviour). Admins and super admins ignore it.
+ */
+export function can(
+  role: Role | undefined,
+  cap: Capability,
+  storeCaps?: readonly string[] | null,
+): boolean {
   if (!role) return false;
-  return MATRIX[role]?.includes(cap) ?? false;
+  if (!(MATRIX[role]?.includes(cap) ?? false)) return false;
+  if (role === 'store_manager' && Array.isArray(storeCaps) && STORE_PERMISSION_CAPS.includes(cap)) {
+    return storeCaps.includes(cap);
+  }
+  return true;
 }
 
-export function canAny(role: Role | undefined, caps: Capability[]): boolean {
-  return caps.some((c) => can(role, c));
+export function canAny(
+  role: Role | undefined,
+  caps: Capability[],
+  storeCaps?: readonly string[] | null,
+): boolean {
+  return caps.some((c) => can(role, c, storeCaps));
+}
+
+/** What the Users screen shows as ticked for a store manager: null means "Everything". */
+export function permissionsSummary(storeCaps: readonly string[] | null | undefined): string {
+  if (!Array.isArray(storeCaps)) return 'Everything';
+  const names = STORE_PERMISSION_LABELS.filter((p) => storeCaps.includes(p.cap)).map((p) => p.label);
+  return names.length ? names.join(', ') : 'Nothing';
+}
+
+/**
+ * The list to send to the server from the boxes on screen. Every box ticked means "Everything"
+ * (null), so a new permission added later still reaches this person.
+ */
+export function storeCapsToSend(ticked: readonly string[]): string[] | null {
+  const all = STORE_PERMISSION_CAPS.every((c) => ticked.includes(c));
+  return all ? null : STORE_PERMISSION_CAPS.filter((c) => ticked.includes(c));
 }
 
 export const ROLE_LABELS: Record<Role, string> = {

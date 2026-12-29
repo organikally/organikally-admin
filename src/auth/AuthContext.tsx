@@ -108,7 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       signOutEverywhere,
-      can: (cap: Capability) => can(user?.role, cap),
+      can: (cap: Capability) => can(user?.role, cap, user?.store_caps),
     }),
     [user, loading, login, logout, signOutEverywhere],
   );

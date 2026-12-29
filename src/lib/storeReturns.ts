@@ -109,6 +109,8 @@ export interface OrderMoneyFacts {
   subtotal_paise: number;
   items?: { line_total_paise: number }[];
   coupon_discount_paise?: number | null;
+  /** The automatic offer's share. Counts as a discount exactly like a coupon. */
+  offer_discount_paise?: number | null;
   member_discount_paise?: number | null;
   coin_discount_paise?: number | null;
   shipping_fee_paise: number;
@@ -152,7 +154,10 @@ export function exactReturnRefund(args: {
   if (!o || !o.returns) return null;
   const subtotal = o.subtotal_paise || (o.items ?? []).reduce((n, i) => n + (i.line_total_paise ?? 0), 0);
   const discount =
-    (o.member_discount_paise ?? 0) + (o.coupon_discount_paise ?? 0) + (o.coin_discount_paise ?? 0);
+    (o.member_discount_paise ?? 0) +
+    (o.coupon_discount_paise ?? 0) +
+    (o.offer_discount_paise ?? 0) +
+    (o.coin_discount_paise ?? 0);
   let goods = 0;
   for (const line of args.lines) {
     const qty = args.selection[line.sku_id] ?? 0;

@@ -11,6 +11,9 @@ import { errorMessage } from '@/lib/errors';
 import { useActionRunner } from '@/lib/useActionRunner';
 import { buildSettingsPatch, isTestKey, riskyChanges, toSettingsForm } from '@/lib/storeSettings';
 import type { SettingsForm } from '@/lib/storeSettings';
+import { areasChanged, areasToRows, buildAreas } from '@/lib/deliveryAreas';
+import type { AreaRow } from '@/lib/deliveryAreas';
+import { DeliveryAreasCard } from '@/components/store/DeliveryAreasCard';
 import type { ServiceabilityMode, StoreConfig } from '@/api/types';
 
 export function StoreSettingsPage() {
@@ -36,6 +39,7 @@ export function StoreSettingsPage() {
 
   const [base, setBase] = useState<StoreConfig | null>(null);
   const [form, setForm] = useState<SettingsForm | null>(null);
+  const [areaRows, setAreaRows] = useState<AreaRow[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [touched, setTouched] = useState(false);
   const [addingWarehouse, setAddingWarehouse] = useState(false);
@@ -51,10 +55,19 @@ export function StoreSettingsPage() {
     if (touchedRef.current) return; // keep what is being typed
     setBase(query.data);
     setForm(toSettingsForm(query.data));
+    setAreaRows(areasToRows(query.data.delivery_areas));
   }, [query.data]);
 
-  const result = base && form ? buildSettingsPatch(base, form) : null;
-  const dirty = !!result && Object.keys(result.patch).length > 0;
+  const built = base && form ? buildSettingsPatch(base, form) : null;
+  const areaResult = buildAreas(areaRows);
+  const areasDirty = !!base && areasChanged(base.delivery_areas, areaRows);
+  const result = built
+    ? {
+        errors: built.errors,
+        patch: areasDirty && areaResult.problems.length === 0 ? { ...built.patch, delivery_areas: areaResult.areas } : built.patch,
+      }
+    : null;
+  const dirty = !!result && (Object.keys(result.patch).length > 0 || areasDirty);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -67,7 +80,7 @@ export function StoreSettingsPage() {
   if (!base || !form || !result) return <LoadingState />;
 
   const { patch, errors } = result;
-  const hasErrors = Object.keys(errors).length > 0;
+  const hasErrors = Object.keys(errors).length > 0 || (areasDirty && areaResult.problems.length > 0);
   const risky = riskyChanges(base, patch, form);
 
   function update<K extends keyof SettingsForm>(key: K, value: SettingsForm[K]) {
@@ -85,6 +98,7 @@ export function StoreSettingsPage() {
         qc.setQueryData(['store', 'settings'], saved);
         setBase(saved);
         setForm(toSettingsForm(saved));
+        setAreaRows(areasToRows(saved.delivery_areas));
         void qc.invalidateQueries({ queryKey: ['store', 'business'] });
         void qc.invalidateQueries({ queryKey: ['store', 'courier'] });
         void qc.invalidateQueries({ queryKey: ['store', 'health-checks'] });
@@ -193,7 +207,7 @@ export function StoreSettingsPage() {
             />
             <NumberField
               label="Free-shipping threshold (₹)"
-              hint="Subtotal after coupons at or above this ships free. 0 means never free."
+              hint="Orders at or above this, after discounts, ship free. 0 means every order ships free."
               value={form.free_threshold}
               decimal
               error={show('free_threshold')}
@@ -265,6 +279,13 @@ export function StoreSettingsPage() {
             .
           </p>
         </Card>
+
+        <DeliveryAreasCard
+          rows={areaRows}
+          onChange={(r) => { setTouched(true); setAreaRows(r); }}
+          problems={touched ? areaResult.problems : []}
+          storeFreePaise={base.free_shipping_threshold_paise}
+        />
 
         <CourierSettingsCard form={form} errors={errors} show={show} update={update} status={courierStatus} />
 

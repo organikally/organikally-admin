@@ -415,6 +415,8 @@ export interface PackingSlip {
   items: { name: string; qty: number; pack_size: string | null; sku_code: string | null; bin_note: string | null }[];
   address: DeliveryAddress;
   customer_note: string | null;
+  /** The automatic offer on this order, so a packer knows to add free units. */
+  offer_name?: string | null;
   courier: string | null;
   awb: string | null;
   courier_label_url: string | null;

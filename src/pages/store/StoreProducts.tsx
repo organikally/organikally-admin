@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Star } from 'lucide-react';
 import { storeApi } from '@/api/storeClient';
+import { useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button, Card } from '@/components/ui/primitives';
 import { BulkBar, pickColumn } from '@/components/ui/Bulk';
@@ -20,6 +21,7 @@ const PAGE_SIZE = 20;
 
 export function StoreProductsPage() {
   const navigate = useNavigate();
+  const { can } = useAuth();
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
   const [featured, setFeatured] = useState('');
@@ -127,10 +129,17 @@ export function StoreProductsPage() {
         title="Products"
         description="Store catalog: pricing (INR), SEO, imagery, merchandising flags and live stock from the fulfillment warehouse."
         actions={
-          <Button onClick={() => navigate('/store/products/new')}>
-            <Plus className="h-4 w-4" strokeWidth={1.5} />
-            New product
-          </Button>
+          <>
+            {can('store_bulk_manage') && (
+              <Button variant="secondary" onClick={() => navigate('/store/bulk')}>
+                Bulk update
+              </Button>
+            )}
+            <Button onClick={() => navigate('/store/products/new')}>
+              <Plus className="h-4 w-4" strokeWidth={1.5} />
+              New product
+            </Button>
+          </>
         }
       />
 

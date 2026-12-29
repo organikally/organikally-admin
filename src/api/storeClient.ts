@@ -36,6 +36,18 @@ import type {
 } from './commerceTypes';
 import type { WebsiteContent, WebsiteContentPatch } from './websiteTypes';
 import type {
+  BulkApplyResult,
+  BulkPreview,
+  EmailPreview,
+  EmailText,
+  MarketingSettings,
+  Newsletter,
+  NewsletterAudience,
+  NewsletterInput,
+  Offer,
+  OfferInput,
+} from './marketingTypes';
+import type {
   HistoryEntry,
   AttentionItem,
   AttentionResponse,
@@ -770,7 +782,76 @@ export const storeContent = {
   update: (body: WebsiteContentPatch) => request<WebsiteContent>(`${P}/content`, { method: 'PATCH', body }),
 };
 
+/** A list the server may send as a page, as {items}, or as a bare array. */
+export function listItems<T>(r: { items?: T[] } | T[] | undefined | null): T[] {
+  if (!r) return [];
+  return Array.isArray(r) ? r : (r.items ?? []);
+}
+
+// ---------- Automatic offers (store_coupons_manage) ----------
+export const storeOffers = {
+  list: (q?: { active?: boolean; page?: number; page_size?: number }) =>
+    request<Paginated<Offer> | { items: Offer[] }>(`${P}/offers`, { query: q }),
+  create: (body: OfferInput) =>
+    request<Offer>(`${P}/offers`, { method: 'POST', body, idempotencyKey: newIdempotencyKey() }),
+  update: (id: string, body: Partial<OfferInput>) =>
+    request<Offer>(`${P}/offers/${id}`, { method: 'PATCH', body }),
+  /** Switches the offer off; orders that used it keep their record. */
+  remove: (id: string) => request<Offer>(`${P}/offers/${id}`, { method: 'DELETE' }),
+};
+
+// ---------- Bulk price and stock (store_bulk_manage) ----------
+export const storeBulk = {
+  download: () => requestBlob(`${P}/bulk/products.csv`),
+  preview: (csv: string) => request<BulkPreview>(`${P}/bulk/preview`, { method: 'POST', body: { csv } }),
+  apply: (csv: string, expected_changed: number) =>
+    request<BulkApplyResult>(`${P}/bulk/apply`, {
+      method: 'POST',
+      body: { csv, expected_changed },
+      idempotencyKey: newIdempotencyKey(),
+    }),
+};
+
+// ---------- Email wording, newsletters, cart reminder (store_marketing_manage) ----------
+export const storeEmails = {
+  list: () => request<{ items: EmailText[] }>(`${P}/emails`),
+  update: (body: { event: string; subject: string | null; note: string | null }) =>
+    request<EmailText>(`${P}/emails`, { method: 'PATCH', body }),
+  preview: (event: string) => request<EmailPreview>(`${P}/emails/${encodeURIComponent(event)}/preview`),
+};
+
+export const storeNewsletters = {
+  list: (q?: { status?: string; page?: number; page_size?: number }) =>
+    request<Paginated<Newsletter> | { items: Newsletter[] }>(`${P}/newsletters`, { query: q }),
+  audience: () => request<NewsletterAudience>(`${P}/newsletters/audience`),
+  create: (body: NewsletterInput) =>
+    request<Newsletter>(`${P}/newsletters`, { method: 'POST', body, idempotencyKey: newIdempotencyKey() }),
+  update: (id: string, body: Partial<NewsletterInput>) =>
+    request<Newsletter>(`${P}/newsletters/${id}`, { method: 'PATCH', body }),
+  remove: (id: string) => request<unknown>(`${P}/newsletters/${id}`, { method: 'DELETE' }),
+  /** Goes only to the signed-in staff member's own address. */
+  test: (id: string) => request<{ detail?: string; to?: string }>(`${P}/newsletters/${id}/test`, { method: 'POST' }),
+  send: (id: string, expected_recipients: number) =>
+    request<Newsletter>(`${P}/newsletters/${id}/send`, {
+      method: 'POST',
+      body: { expected_recipients },
+      idempotencyKey: newIdempotencyKey(),
+    }),
+  cancel: (id: string) => request<Newsletter>(`${P}/newsletters/${id}/cancel`, { method: 'POST' }),
+};
+
+export const storeMarketing = {
+  get: () => request<MarketingSettings>(`${P}/marketing`),
+  update: (body: Partial<MarketingSettings>) =>
+    request<MarketingSettings>(`${P}/marketing`, { method: 'PATCH', body }),
+};
+
 export const storeApi = {
+  offers: storeOffers,
+  bulk: storeBulk,
+  emails: storeEmails,
+  newsletters: storeNewsletters,
+  marketing: storeMarketing,
   content: storeContent,
   /** Who did what to one shop record, newest first. */
   history: (id: string) => request<{ items: HistoryEntry[] }>(`/audit-logs/record/${id}`),

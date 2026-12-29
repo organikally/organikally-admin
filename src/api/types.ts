@@ -124,6 +124,10 @@ export interface User extends BaseDoc {
   manager_id?: string | null;
   status: 'active' | 'disabled';
   push_tokens?: string[];
+  /** Store managers only. null or missing = everything their role gives. */
+  store_caps?: string[] | null;
+  /** What the server works out this person may do in the store. */
+  store_capabilities?: string[];
 }
 
 // ---------- territories / routes (§3) ----------
@@ -969,6 +973,12 @@ export interface StoreOrderView {
   coupon_code?: string | null;
   coupon_discount_paise: number;
   coupon_discount?: number;
+  /** The automatic offer that applied, if any. Included in every discount total. */
+  offer_id?: string | null;
+  offer_name?: string | null;
+  offer_discount_paise?: number;
+  /** What the shopper typed at checkout (up to 300 characters). */
+  customer_note?: string | null;
   shipping_fee_paise: number;
   shipping_fee?: number;
   total_paise: number;
@@ -1137,6 +1147,8 @@ export interface StoreConfig {
   currency: string;
   flat_fee_paise: number;
   free_shipping_threshold_paise: number;
+  /** Fee and wording per area. Longest matching pincode prefix wins. */
+  delivery_areas?: import('./marketingTypes').DeliveryArea[];
   serviceability_mode: ServiceabilityMode;
   serviceable_pincodes: string[];
   serviceable_pincode_prefixes: string[];
@@ -1168,6 +1180,7 @@ export interface StoreConfigInput {
   fulfillment_warehouse_id?: string;
   flat_fee_paise?: number;
   free_shipping_threshold_paise?: number;
+  delivery_areas?: import('./marketingTypes').DeliveryAreaInput[];
   serviceability_mode?: ServiceabilityMode;
   serviceable_pincodes?: string[];
   serviceable_pincode_prefixes?: string[];

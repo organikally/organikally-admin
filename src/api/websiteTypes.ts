@@ -64,6 +64,8 @@ export interface DeliveryWording {
   refund: string;
 }
 
+import type { TrackingIds } from './marketingTypes';
+
 export interface WebsiteContent {
   /** The record's id, when the server returns it. The "Who did what" panel needs it. */
   id?: string;
@@ -76,6 +78,8 @@ export interface WebsiteContent {
   links: SocialLinks;
   delivery: DeliveryWording;
   closed_message?: string | null;
+  /** Visitor tracking ids. Changing them needs the marketing permission. */
+  tracking?: TrackingIds;
   updated_at?: string | null;
 }
 

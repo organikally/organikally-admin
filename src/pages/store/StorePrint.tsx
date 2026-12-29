@@ -84,6 +84,12 @@ export function PackingSlipPage() {
                   <div className="mb-1 text-xs font-bold uppercase tracking-widest">Courier</div>
                   <div>{d.courier ?? 'Not booked yet'}</div>
                   {d.awb && <div className="tabular-nums">AWB {d.awb}</div>}
+                  {d.offer_name && (
+                    <>
+                      <div className="mb-1 mt-3 text-xs font-bold uppercase tracking-widest">Offer on this order</div>
+                      <div className="break-words">{d.offer_name}</div>
+                    </>
+                  )}
                   {d.customer_note && (
                     <>
                       <div className="mb-1 mt-3 text-xs font-bold uppercase tracking-widest">Customer note</div>
