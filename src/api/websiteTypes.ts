@@ -64,6 +64,32 @@ export interface DeliveryWording {
   refund: string;
 }
 
+export type AppAudience = 'all' | 'members' | 'non_members';
+
+export interface AppBanner {
+  id: string;
+  title: string;
+  body: string;
+  image_url: string;
+  link: string;
+  audience: AppAudience;
+  active: boolean;
+  starts_at?: string | null;
+  ends_at?: string | null;
+}
+
+export const APP_SECTION_KEYS = ['categories', 'offer', 'buy_again', 'best_sellers', 'club', 'category_shelf', 'recipes'] as const;
+export type AppSectionKey = (typeof APP_SECTION_KEYS)[number];
+
+/** What the phone app shows. Saved and replaced as a whole. */
+export interface AppContent {
+  banners: AppBanner[];
+  sections: { key: AppSectionKey; on: boolean }[];
+  hidden: string[];
+  new: { product_id: string; until: string }[];
+  first: string[];
+}
+
 import type { TrackingIds } from './marketingTypes';
 
 export interface WebsiteContent {
@@ -78,6 +104,7 @@ export interface WebsiteContent {
   links: SocialLinks;
   delivery: DeliveryWording;
   closed_message?: string | null;
+  app?: AppContent;
   /** Visitor tracking ids. Changing them needs the marketing permission. */
   tracking?: TrackingIds;
   updated_at?: string | null;

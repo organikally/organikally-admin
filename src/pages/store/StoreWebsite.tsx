@@ -5,10 +5,13 @@ import { storeApi } from '@/api/storeClient';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ErrorState, LoadingState } from '@/components/ui/primitives';
 import { RecordHistory } from '@/components/audit/RecordHistory';
+import { AppTab } from '@/components/website/AppTab';
 import { BannersTab } from '@/components/website/BannersTab';
 import { CategoriesTab, FaqsTab, HomeTab, LinksTab, StripTab } from '@/components/website/OtherTabs';
 import type { AnnouncementDraft } from '@/components/website/OtherTabs';
 import { SaveBar } from '@/components/website/SaveBar';
+import { EMPTY_APP, appProblem, appToInput, toAppDraft } from '@/lib/appContent';
+import type { AppDraft } from '@/lib/appContent';
 import { errorMessage } from '@/lib/errors';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { useToast } from '@/components/ui/Toast';
@@ -30,7 +33,7 @@ import {
 import type { BannerDraft, DepartmentDraft, HomeDraft, LinksDraft } from '@/lib/websiteContent';
 import type { Faq, WebsiteContent, WebsiteContentPatch } from '@/api/websiteTypes';
 
-type TabKey = 'banners' | 'strip' | 'home' | 'categories' | 'faqs' | 'links';
+type TabKey = 'banners' | 'strip' | 'home' | 'categories' | 'faqs' | 'links' | 'app';
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'banners', label: 'Banners' },
   { key: 'strip', label: 'Top strip' },
@@ -38,6 +41,7 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: 'categories', label: 'Categories' },
   { key: 'faqs', label: 'FAQs' },
   { key: 'links', label: 'Links & delivery' },
+  { key: 'app', label: 'Phone app' },
 ];
 
 const SITE_URL = (import.meta.env.VITE_STORE_URL as string | undefined)?.trim() || DEFAULT_SITE_URL;
@@ -74,6 +78,8 @@ export function StoreWebsitePage() {
   const [faqs, setFaqs, faqsSaved] = useFormDraft<WebsiteContent, Faq[]>(key, c, (x) => toFaqDrafts(x.faqs), []);
   const [links, setLinks, linksSaved] = useFormDraft<WebsiteContent, LinksDraft>(key, c, toLinksDraft, EMPTY_LINKS);
 
+  const [app, setApp, appSaved] = useFormDraft<WebsiteContent, AppDraft>(key, c, toAppDraft, EMPTY_APP);
+
   const dirty: Record<TabKey, boolean> = {
     banners: !!c && !same(banners, toBannerDrafts(c.banners)),
     strip: !!c && !same(strip, toAnnouncementDrafts(c.announcements)),
@@ -81,6 +87,7 @@ export function StoreWebsitePage() {
     categories: !!c && !same(depts, toDepartmentDrafts(c.departments)),
     faqs: !!c && !same(faqs, toFaqDrafts(c.faqs)),
     links: !!c && !same(links, toLinksDraft(c)),
+    app: !!c && !same(app, toAppDraft(c)),
   };
   const anyDirty = Object.values(dirty).some(Boolean);
   useEffect(() => {
@@ -140,13 +147,14 @@ export function StoreWebsitePage() {
   const stripFix = strip.some((a) => !a.text.trim()) ? 'Every message needs some text.' : undefined;
   const deptFix = depts.some((d) => !d.label.trim()) ? 'Every category needs a name to show.' : undefined;
   const faqFix = faqs.some((f) => f.q.trim().length < 3 || f.a.trim().length < 3) ? 'Every question and answer needs some text.' : undefined;
+  const appFix = appProblem(app) || undefined;
   const linksFix = !links.dispatch.trim() || !links.transit.trim() || !links.refund.trim() ? 'Fill in all three delivery times.' : undefined;
 
   return (
     <div>
       <PageHeader
         title="Website"
-        description="What customers see on the website: banners, the top strip, the home page, menus, questions and contact links. Each tab saves on its own."
+        description="What customers see on the website and in the phone app: banners, the top strip, the home page, menus, questions, contact links, and the app's home screen and products. Each tab saves on its own."
       />
 
       <div className="mb-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Website parts">
@@ -210,6 +218,12 @@ export function StoreWebsitePage() {
             <>
               <LinksTab draft={links} onChange={setLinks} />
               {bar('links', () => linksToPatch(links), linksSaved, () => setLinks(toLinksDraft(c)), linksFix)}
+            </>
+          )}
+          {tab === 'app' && (
+            <>
+              <AppTab draft={app} onChange={setApp} siteUrl={SITE_URL} categories={(cats.data?.items ?? []).map((x) => x.name).filter(Boolean)} />
+              {bar('app', (s) => ({ app: appToInput(app, s.app) }), appSaved, () => setApp(toAppDraft(c)), appFix)}
             </>
           )}
         </div>

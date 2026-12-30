@@ -140,3 +140,55 @@ test('website changes read plainly in the history', () => {
   assert.equal(auditEventLabel('store_content.update'), 'Website content changed');
   assert.equal(auditEntityLabel('store_content'), 'Website content');
 });
+
+import * as app from '../src/lib/appContent.ts';
+
+test('the app home screen always lists all seven parts, missing ones last and on', () => {
+  const s = app.normalizeSections([{ key: 'recipes', on: false }, { key: 'club', on: true }, { key: 'club', on: false }]);
+  assert.equal(s.length, 7);
+  assert.deepEqual(s.slice(0, 2), [{ key: 'recipes', on: false }, { key: 'club', on: true }]);
+  assert.ok(s.slice(2).every((x) => x.on));
+  assert.equal(app.normalizeSections(undefined).length, 7);
+});
+
+test('app content round-trips: hidden, new and first are kept as they were', () => {
+  const saved = {
+    banners: [{ id: 'b1', title: 'Hi', body: '', image_url: '/m/a.jpg', link: '/recipes', audience: 'members' as const, active: true, starts_at: null, ends_at: null }],
+    sections: app.EMPTY_APP.sections,
+    hidden: ['p1'],
+    new: [{ product_id: 'p2', until: '2027-02-10T18:29:59.000Z' }],
+    first: ['p3', 'p2'],
+  };
+  const draft = app.toAppDraft({ app: saved });
+  assert.equal(draft.banners[0].audience, 'members');
+  assert.deepEqual(draft.first, ['p3', 'p2']);
+  assert.deepEqual(app.appToInput(draft, saved), saved);
+});
+
+test('switching a product off in the app also takes it off the "shown first" list', () => {
+  let d = app.setShownFirst(app.EMPTY_APP, 'p1', true);
+  d = app.setShownFirst(d, 'p1', true);
+  assert.deepEqual(d.first, ['p1']);
+  d = app.setShownInApp(d, 'p1', false);
+  assert.deepEqual(d.hidden, ['p1']);
+  assert.deepEqual(d.first, []);
+  assert.deepEqual(app.setShownInApp(d, 'p1', true).hidden, []);
+});
+
+test('a "New until" day sends the end of that day; clearing it removes the tag', () => {
+  let d = app.setNewUntil(app.EMPTY_APP, 'p1', '2027-03-01');
+  const out = app.appToInput(d);
+  assert.equal(out.new.length, 1);
+  assert.equal(out.new[0].product_id, 'p1');
+  assert.equal(app.toDayInput(out.new[0].until), '2027-03-01');
+  d = app.setNewUntil(d, 'p1', '');
+  assert.deepEqual(app.appToInput(d).new, []);
+});
+
+test('app banner problems are named in plain words', () => {
+  const b = app.emptyAppBanner('x');
+  assert.match(app.appBannerProblem(b), /title/);
+  assert.match(app.appBannerProblem({ ...b, title: 'A' }), /picture/);
+  assert.equal(app.appBannerProblem({ ...b, title: 'A', image_url: '/a.jpg' }), '');
+  assert.match(app.appBannerProblem({ ...b, title: 'A', image_url: '/a.jpg', starts_at: '2027-01-02T10:00', ends_at: '2027-01-01T10:00' }), /end date/);
+});
