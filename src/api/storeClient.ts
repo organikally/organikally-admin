@@ -505,6 +505,8 @@ export const storeCustomers = {
   get: (id: string) => request<CustomerAdmin>(`${P}/customers/${id}`),
   setStatus: (id: string, status: CustomerStatus) =>
     request<CustomerAdmin>(`${P}/customers/${id}`, { method: 'PATCH', body: { status } }),
+  temporaryPassword: (id: string) =>
+    request<{ password: string }>(`${P}/customers/${id}/temporary-password`, { method: 'POST' }),
   setTestBuyer: (id: string, enabled: boolean) =>
     request<CustomerAdmin>(`${P}/customers/${id}/test-buyer`, { method: 'POST', body: { enabled } }),
 };

@@ -1127,7 +1127,9 @@ export interface CustomerAdmin {
   test_buyer_until?: string | null;
   id: string;
   name: string;
+  /** "" when the account has none; the same for `mobile`. */
   email: string;
+  mobile?: string;
   phone?: string | null;
   email_verified: boolean;
   status: CustomerStatus;
