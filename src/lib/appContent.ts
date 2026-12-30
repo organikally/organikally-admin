@@ -61,7 +61,8 @@ export const APP_FIXED_LINKS: { value: string; label: string }[] = [
   { value: '/(tabs)/membership', label: 'Club' },
   { value: '/recipes', label: 'Recipes' },
 ];
-export const categoryLink = (name: string) => `${SHOP_LINK}?category=${name}`;
+// Encoded, so a name such as "Ghee & Honey" stays one value in the link.
+export const categoryLink = (name: string) => `${SHOP_LINK}?category=${encodeURIComponent(name)}`;
 export const productLink = (slug: string) => `/product/${slug}`;
 
 export function emptyAppBanner(id: string): AppBannerDraft {
