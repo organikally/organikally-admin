@@ -49,6 +49,11 @@ export function StoreCustomerDetailPage() {
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const tempPassword = useMutation({
+    mutationFn: () => storeApi.customers.temporaryPassword(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['store', 'customer', id] }),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
 
   if (customer.isLoading) return <LoadingState />;
@@ -71,7 +76,7 @@ export function StoreCustomerDetailPage() {
       <PageHeader
         eyebrow="Customer"
         title={c.name}
-        description={c.email}
+        description={c.mobile || c.email}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="ghost" onClick={() => navigate('/store/customers')}>
@@ -84,10 +89,21 @@ export function StoreCustomerDetailPage() {
                 disabled={testBuyer.isPending}
                 onClick={() => {
                   if (c.test_buyer_until) testBuyer.mutate(false);
-                  else if (confirm(`Let ${c.email} pay only ₹1 per item, delivered to any pincode, for 24 hours?`)) testBuyer.mutate(true);
+                  else if (confirm(`Let ${c.mobile || c.email} pay only ₹1 per item, delivered to any pincode, for 24 hours?`)) testBuyer.mutate(true);
                 }}
               >
                 {c.test_buyer_until ? 'Stop ₹1 test orders' : 'Allow ₹1 test orders'}
+              </Button>
+            )}
+            {canManage && !blocked && (
+              <Button
+                variant="secondary"
+                disabled={tempPassword.isPending}
+                onClick={() => {
+                  if (confirm(`Give ${c.name} a new password? Only do this after checking it is really them. It signs them out everywhere.`)) tempPassword.mutate();
+                }}
+              >
+                New password
               </Button>
             )}
             {canManage &&
@@ -104,10 +120,21 @@ export function StoreCustomerDetailPage() {
         }
       />
 
+      {tempPassword.data && (
+        <Card className="mb-4">
+          <p className="text-sm text-ink">
+            New password: <span className="select-all font-mono text-base font-semibold">{tempPassword.data.password}</span>
+          </p>
+          <p className="mt-1 text-xs text-ink-muted">
+            Shown only now. Tell the customer, and ask them to change it in the app under Account.
+          </p>
+        </Card>
+      )}
+
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <KpiCard label="Orders" value={num(c.order_summary?.order_count ?? 0)} sub={c.order_summary?.last_order_at ? `Last ${dateShort(c.order_summary.last_order_at)}` : 'No orders yet'} />
         <KpiCard label="Lifetime value" value={formatPaise(c.order_summary?.lifetime_value_paise ?? 0)} tone="gold" />
-        <KpiCard label="Account" value={blocked ? 'Blocked' : 'Active'} sub={c.email_verified ? 'Email verified' : 'Email unverified'} tone={blocked ? 'danger' : 'default'} />
+        <KpiCard label="Account" value={blocked ? 'Blocked' : 'Active'} sub={!c.email ? 'No email' : c.email_verified ? 'Email verified' : 'Email unverified'} tone={blocked ? 'danger' : 'default'} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
@@ -116,8 +143,9 @@ export function StoreCustomerDetailPage() {
           <dl className="space-y-2 text-sm">
             <Row label="Status" value={<CustomerStatusPill status={c.status} />} />
             {c.test_buyer_until && <Row label="₹1 test orders until" value={dateTime(c.test_buyer_until)} />}
-            <Row label="Email" value={c.email} />
-            <Row label="Email verified" value={c.email_verified ? <Pill tone="success">yes</Pill> : <Pill tone="warning">no</Pill>} />
+            <Row label="Sign-in number" value={c.mobile || '—'} />
+            <Row label="Email" value={c.email || '—'} />
+            {c.email && <Row label="Email verified" value={c.email_verified ? <Pill tone="success">yes</Pill> : <Pill tone="warning">no</Pill>} />}
             <Row label="Phone" value={c.phone ?? '—'} />
             <Row label="Marketing opt-in" value={c.marketing_opt_in ? 'Yes' : 'No'} />
             <Row label="Joined" value={dateShort(c.created_at)} />

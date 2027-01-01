@@ -40,15 +40,15 @@ export function StoreCustomersPage() {
       render: (c) => (
         <div>
           <div className="font-medium">{c.name}</div>
-          <div className="text-xs text-ink-faint">{c.email}</div>
+          <div className="text-xs text-ink-faint">{c.email || c.mobile}</div>
         </div>
       ),
     },
-    { key: 'phone', header: 'Phone', render: (c) => c.phone ?? '—' },
+    { key: 'phone', header: 'Phone', render: (c) => c.mobile || c.phone || '—' },
     {
       key: 'verified',
       header: 'Email',
-      render: (c) => (c.email_verified ? <Pill tone="success">verified</Pill> : <Pill tone="warning">unverified</Pill>),
+      render: (c) => (!c.email ? '—' : c.email_verified ? <Pill tone="success">verified</Pill> : <Pill tone="warning">unverified</Pill>),
     },
     { key: 'orders', header: 'Orders', align: 'right', render: (c) => num(c.order_summary?.order_count ?? 0) },
     { key: 'ltv', header: 'Lifetime value', align: 'right', render: (c) => formatPaise(c.order_summary?.lifetime_value_paise ?? 0) },
