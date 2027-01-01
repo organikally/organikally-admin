@@ -47,6 +47,6 @@ export function addressProblem(a: Address): string | null {
 /** "due in 5 h", "overdue" style flag for a complaint's two clocks. */
 export function complaintFlag(t: { reply_overdue?: boolean; resolve_overdue?: boolean }): string | null {
   if (t.resolve_overdue) return 'Over a month old';
-  if (t.reply_overdue) return 'No reply for 48 hours';
+  if (t.reply_overdue) return 'No reply for 24 hours';
   return null;
 }

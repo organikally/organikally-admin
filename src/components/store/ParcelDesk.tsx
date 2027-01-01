@@ -284,7 +284,7 @@ function ComplaintDialog({ order, onClose, onLogged }: { order: StoreOrderAdmin;
       }
     >
       <div className="space-y-3">
-        <Notice tone="info">The customer gets a ticket number by email. Reply within 48 hours and settle it within a month.</Notice>
+        <Notice tone="info">The customer gets a ticket number by email. Reply within 24 hours and settle it within 48.</Notice>
         <Field label="How it came in" required>
           <select className="input" value={channel} onChange={(e) => setChannel(e.target.value)}>
             <option value="phone">Phone call</option>

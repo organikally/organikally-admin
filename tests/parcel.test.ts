@@ -26,7 +26,7 @@ test('a parcel on its way back cannot be marked delivered', () => {
 
 test('complaint clocks', () => {
   assert.equal(complaintFlag({}), null);
-  assert.equal(complaintFlag({ reply_overdue: true }), 'No reply for 48 hours');
+  assert.equal(complaintFlag({ reply_overdue: true }), 'No reply for 24 hours');
   assert.equal(complaintFlag({ reply_overdue: true, resolve_overdue: true }), 'Over a month old');
 });
 
