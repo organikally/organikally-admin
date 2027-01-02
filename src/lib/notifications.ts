@@ -100,6 +100,7 @@ const TYPE_LABELS: Record<string, string> = {
   'store.ticket_reply': 'Customer replied',
   'store.low_feedback': 'Low delivery rating',
   'store.low_stock': 'Store low stock',
+  'store.out_of_stock': 'Out of stock',
   'store.invoice_blocked': 'Invoices waiting',
   'store.message_failed': 'Message failed',
   'store.privacy_request': 'Privacy request',
@@ -127,6 +128,7 @@ export function isUrgent(type: string): boolean {
     type === 'store.refund_failed' ||
     type === 'store.return_refund_failed' ||
     type === 'store.dispute' ||
+    type === 'store.out_of_stock' ||
     type === 'store.webhook_refused' ||
     type === 'store.order_flagged' ||
     type === 'store.account_email_failed'
@@ -220,6 +222,7 @@ function storeCandidates(n: Notification): NotificationTarget[] {
       // A dispute on a payment that matches no order has no order to open.
       return [...order, { to: '/store/disputes', caps: STORE_ORDERS }];
     case 'store.low_stock':
+    case 'store.out_of_stock':
       return [
         ...(productId ? [{ to: `/store/products/${seg(productId)}`, caps: STORE_PRODUCTS }] : []),
         { to: '/store/stock-alerts', caps: STORE_PRODUCTS },
