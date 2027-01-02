@@ -4,6 +4,7 @@ import { territories, users } from '@/api/client';
 import type { UserInput } from '@/api/client';
 import { Plus, Lock } from 'lucide-react';
 import { ConfirmDialog } from '@/components/store/ConfirmDialog';
+import { ResetPasswordDialog } from '@/components/users/ResetPasswordDialog';
 import { useActionRunner } from '@/lib/useActionRunner';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button, Card, Field } from '@/components/ui/primitives';
@@ -38,7 +39,7 @@ const EMPTY: UserInput = {
 export function UsersPage() {
   const qc = useQueryClient();
   const toast = useToast();
-  const { can, user: me, signOutEverywhere } = useAuth();
+  const { can, user: me, logout, signOutEverywhere } = useAuth();
   // Only a super_admin can touch the admin tier; a normal admin manages the
   // roles below it. Mirrors the backend guard in app/api/users.py.
   const canManageAdmins = can('manage_admins');
@@ -50,6 +51,7 @@ export function UsersPage() {
 
   const [signOutTarget, setSignOutTarget] = useState<User | null>(null);
   const signOutRunner = useActionRunner();
+  const [resetTarget, setResetTarget] = useState<User | null>(null);
   const [editing, setEditing] = useState<User | null>(null);
   const [draft, setDraft] = useState<UserInput>(EMPTY);
   const [open, setOpen] = useState(false);
@@ -153,12 +155,21 @@ export function UsersPage() {
       render: (u) =>
         canManageAdmins || !isAdminTier(u.role) ? (
           <div className="flex justify-end gap-1">
-            <Button variant="ghost" className="h-7 px-2.5" onClick={(e) => { e.stopPropagation(); openEdit(u); }}>
+            <Button variant="ghost" className="h-7 whitespace-nowrap px-2.5" onClick={(e) => { e.stopPropagation(); openEdit(u); }}>
               Edit
             </Button>
+            {canManageAdmins && (
+              <Button
+                variant="ghost"
+                className="h-7 whitespace-nowrap px-2.5"
+                onClick={(e) => { e.stopPropagation(); setResetTarget(u); }}
+              >
+                Reset password
+              </Button>
+            )}
             <Button
               variant="ghost"
-              className="h-7 px-2.5"
+              className="h-7 whitespace-nowrap px-2.5"
               title="End every login of this account on every device"
               onClick={(e) => {
                 e.stopPropagation();
@@ -250,6 +261,15 @@ export function UsersPage() {
         {signOutTarget && signOutTarget.id === me?.id && <p>This is your own account, so you will be signed out here too.</p>}
         <p>It is recorded in the audit log.</p>
       </ConfirmDialog>
+
+      {resetTarget && (
+        <ResetPasswordDialog
+          user={resetTarget}
+          isSelf={resetTarget.id === me?.id}
+          onClose={() => setResetTarget(null)}
+          onSelfReset={logout}
+        />
+      )}
 
       <Modal
         open={open}

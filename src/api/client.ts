@@ -69,6 +69,9 @@ export const users = {
   // Ends every login of one staff account (a lost phone, a leaver). Only a super admin may do it to an admin.
   signOutEverywhere: (id: string) =>
     request<{ detail: string }>(`/users/${id}/sign-out-everywhere`, { method: 'POST' }),
+  // Super admin only. Without a password the server makes one; either way it answers with it once.
+  resetPassword: (id: string, password?: string) =>
+    request<{ password: string }>(`/users/${id}/reset-password`, { method: 'POST', body: password ? { password } : {} }),
 };
 
 export interface TerritoryInput {

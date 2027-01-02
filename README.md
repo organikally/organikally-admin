@@ -115,7 +115,7 @@ scope but never widens it.
 - **Orders** — list + detail with the pre-sales state machine (draft → … → invoiced, + cancelled),
   stock/credit semantics, status history, credit override.
 - **Payments & Receivables** — aging buckets (0–30 / 31–60 / 60+), reconciliation (record collections).
-- **Users & Roles** — staff accounts, roles, territory scope.
+- **Users & Roles** — staff accounts, roles, territory scope. A super admin can reset a password from the row; it is shown once.
 - **Territories & Beats** — Region → Area → Beat hierarchy.
 - **Config** — geofence radius, GPS accuracy, credit policy, reason codes, custom outlet fields.
 - **Audit Log** — who-changed-what with before/after diff. Field names come from `FIELD_LABELS` in
